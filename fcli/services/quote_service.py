@@ -15,7 +15,6 @@ from ..core.config import Settings
 from ..core.interfaces.cache import CacheABC
 from ..core.interfaces.source import QuoteSourceABC
 from ..core.models import Asset, AssetType, Market, Quote
-from ..core.stores.quote import quote_store
 from ..infra.http_client import HttpClient
 from ..utils.logger import LogContext
 from ..utils.logger import quote_logger as logger
@@ -103,7 +102,6 @@ class QuoteService:
         ttl = self._cache_strategy.get_ttl(quote.type, quote.market)
         cache_key = f"quote:{quote.code}"
         await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
-        await quote_store.save(quote)
         logger.info(
             "Quote fetched",
             LogContext(

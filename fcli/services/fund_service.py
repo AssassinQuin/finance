@@ -3,7 +3,7 @@
 from dateutil.relativedelta import relativedelta
 
 from ..core.database import Database
-from ..core.models import Fund, FundDetail, FundType
+from ..core.models import Fund, FundType
 from ..core.stores.fund import fund_store
 from ..utils.logger import get_logger
 from ..utils.time_util import utcnow
@@ -82,9 +82,5 @@ class FundService:
     async def search(self, query: str, fund_type: FundType | None = None, limit: int = 20) -> list[Fund]:
         return await fund_store.search(query, fund_type, limit)
 
-    async def get_detail(self, code: str) -> FundDetail | None:
-        fund = await fund_store.get_by_code(code)
-        if not fund:
-            return None
-        scale_history = await fund_store.get_scale_history(code)
-        return FundDetail.from_fund(fund, scale_history)
+    async def get_by_code(self, code: str) -> Fund | None:
+        return await fund_store.get_by_code(code)

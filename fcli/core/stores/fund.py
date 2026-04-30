@@ -4,7 +4,7 @@ import json
 
 from ...utils.logger import get_logger
 from ..database import Database
-from ..models import Fund, FundScale, FundType, InvestType
+from ..models import Fund, FundType, InvestType
 from ..models.base import Market
 
 logger = get_logger("fcli.store.fund")
@@ -91,34 +91,6 @@ class FundStore:
             logger.error(f"Failed to save fund batch: {e}")
             return 0
 
-    async def save_scale(self, scale: FundScale) -> bool:
-        if not Database.is_enabled():
-            return False
-
-        try:
-            await Database.execute(
-                """
-                INSERT INTO fund_scales (
-                    fund_id, report_date, scale, share, nav, fetched_at
-                ) SELECT id, $2, $3, $4, $5, $6 FROM funds WHERE fund_code = $1
-                ON CONFLICT (fund_id, report_date) DO UPDATE SET
-                    scale = EXCLUDED.scale,
-                    share = EXCLUDED.share,
-                    nav = EXCLUDED.nav,
-                    fetched_at = EXCLUDED.fetched_at
-                """,
-                scale.fund_code,
-                scale.report_date,
-                scale.scale,
-                scale.share,
-                scale.nav,
-                scale.fetched_at,
-            )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to save fund scale {scale.fund_code}: {e}")
-            return False
-
     async def get_by_code(self, code: str) -> Fund | None:
         if not Database.is_enabled():
             return None
@@ -189,72 +161,6 @@ class FundStore:
             return [self._row_to_model(dict(row)) for row in rows]
         except Exception as e:
             logger.error(f"Failed to search funds: {e}")
-            return []
-
-    async def get_stale_funds(self, days: int = 30) -> list[str]:
-        if not Database.is_enabled():
-            return []
-
-        try:
-            fund_rows = await Database.fetch_all("SELECT id, fund_code FROM funds")
-            if not fund_rows:
-                return []
-
-            fund_map = {row["id"]: row["fund_code"] for row in fund_rows}
-            fund_ids = list(fund_map.keys())
-
-            scale_rows = await Database.fetch_all(
-                """
-                SELECT DISTINCT fund_id
-                FROM fund_scales
-                WHERE fund_id = ANY($1)
-                  AND fetched_at >= NOW() - $2::interval * '1 day'
-                """,
-                fund_ids,
-                days,
-            )
-            fresh_ids = {row["fund_id"] for row in scale_rows}
-            return [code for fid, code in fund_map.items() if fid not in fresh_ids]
-        except Exception as e:
-            logger.error(f"Failed to get stale funds: {e}")
-            return []
-
-    async def get_scale_history(self, code: str, limit: int = 12) -> list[FundScale]:
-        if not Database.is_enabled():
-            return []
-
-        try:
-            fund = await Database.fetch_one(
-                "SELECT id FROM funds WHERE fund_code = $1",
-                code,
-            )
-            if not fund:
-                return []
-
-            rows = await Database.fetch_all(
-                """
-                SELECT fund_id, report_date, scale, share, nav, fetched_at
-                FROM fund_scales
-                WHERE fund_id = $1
-                ORDER BY report_date DESC
-                LIMIT $2
-                """,
-                fund["id"],
-                limit,
-            )
-            return [
-                FundScale(
-                    fund_code=code,
-                    report_date=row["report_date"],
-                    scale=row["scale"],
-                    share=row["share"],
-                    nav=row["nav"],
-                    fetched_at=row["fetched_at"],
-                )
-                for row in rows
-            ]
-        except Exception as e:
-            logger.error(f"Failed to get scale history for {code}: {e}")
             return []
 
     def _row_to_model(self, row: dict) -> Fund:

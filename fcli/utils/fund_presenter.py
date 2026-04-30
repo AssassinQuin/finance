@@ -2,7 +2,7 @@ from rich import box
 from rich.panel import Panel
 from rich.table import Table
 
-from ..core.models import ExchangeRate, Fund, FundDetail
+from ..core.models import ExchangeRate, Fund
 from .base_presenter import BasePresenter, console
 
 
@@ -45,7 +45,7 @@ class FundPresenter(BasePresenter):
         console.print(table)
 
     @staticmethod
-    def print_fund_detail(fund: FundDetail):
+    def print_fund_detail(fund: Fund):
         type_labels = {"INDEX": "指数基金(场外)", "ETF": "场内ETF", "FUND": "场外基金"}
         type_label = type_labels.get(fund.fund_type.value, fund.fund_type.value)
         lines = []
@@ -75,23 +75,6 @@ class FundPresenter(BasePresenter):
         lines.append(f"  份额: {fund.share:.2f} 亿份" if fund.share else "  份额: -")
         lines.append(f"  单位净值: {fund.nav:.4f}" if fund.nav else "  单位净值: -")
         lines.append(f"  数据日期: {fund.scale_date or '-'}")
-
-        if fund.scale_history:
-            lines.append("")
-            lines.append(f"[bold]规模历史 (最近 {len(fund.scale_history)} 期)[/bold]")
-            history_table = Table(box=box.SIMPLE, show_header=True)
-            history_table.add_column("日期", justify="center")
-            history_table.add_column("规模(亿)", justify="right")
-            history_table.add_column("份额(亿)", justify="right")
-            history_table.add_column("净值", justify="right")
-            for scale in fund.scale_history[:12]:
-                history_table.add_row(
-                    str(scale.report_date),
-                    f"{scale.scale:.2f}" if scale.scale else "-",
-                    f"{scale.share:.2f}" if scale.share else "-",
-                    f"{scale.nav:.4f}" if scale.nav else "-",
-                )
-            lines.append(history_table)
 
         console.print(Panel("\n".join(str(x) for x in lines), border_style="cyan"))
 

@@ -1,6 +1,6 @@
 """Unit test fixtures for command tests."""
 
-from datetime import date, datetime
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -10,8 +10,6 @@ from fcli.core.models import (
     AssetType,
     ExchangeRate,
     Fund,
-    FundDetail,
-    FundScale,
     FundType,
     Market,
     Quote,
@@ -76,18 +74,4 @@ def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> Fund:
         name_short=name,
         fund_type=FundType.ETF,
         market=Market.CN,
-    )
-
-
-def make_sample_fund_detail(code: str = "510300", name: str = "沪深300ETF") -> FundDetail:
-    fund = make_sample_fund(code, name)
-    return FundDetail.from_fund(
-        fund,
-        scale_history=[
-            FundScale(
-                fund_code=code,
-                report_date=date(2026, 1, 1),
-                scale=100.0,
-            )
-        ],
     )

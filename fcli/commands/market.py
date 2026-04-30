@@ -5,7 +5,7 @@ from typing import Annotated
 import typer
 
 from ..core.container import container
-from ..core.models import Fund, FundDetail, FundType
+from ..core.models import Fund, FundType
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
 
@@ -63,13 +63,13 @@ def detail(
     示例:
         fcli market detail 510300
     """
-    fund_detail = run_command(_get_fund_detail(code), "查询失败")
+    fund = run_command(_get_fund_detail(code), "查询失败")
 
-    if not fund_detail:
+    if not fund:
         ConsolePresenter.print_error(f"未找到基金: {code}")
         return
 
-    ConsolePresenter.print_fund_detail(fund_detail)
+    ConsolePresenter.print_fund_detail(fund)
 
 
 @app.command()
@@ -98,9 +98,9 @@ async def _search_funds(query: str, fund_type: FundType | None, limit: int) -> l
         return await container.fund_service.search(query, fund_type, limit)
 
 
-async def _get_fund_detail(code: str) -> FundDetail | None:
+async def _get_fund_detail(code: str) -> Fund | None:
     async with container.session():
-        return await container.fund_service.get_detail(code)
+        return await container.fund_service.get_by_code(code)
 
 
 async def _update_fund_data(type: str | None, force: bool) -> int:

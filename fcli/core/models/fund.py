@@ -1,6 +1,6 @@
 """Fund market data models."""
 
-from datetime import date, datetime
+from datetime import date
 from enum import Enum
 from typing import Any
 
@@ -52,30 +52,9 @@ class Fund(BaseModel):
     extra: dict[str, Any] = Field(default_factory=dict)
 
 
-class FundScale(BaseModel):
-    """Fund scale snapshot."""
-
-    fund_code: str = Field(..., description="Fund code")
-    report_date: date = Field(..., description="Report date")
-    scale: float | None = Field(None, description="Scale in 100M yuan")
-    share: float | None = Field(None, description="Shares in 100M")
-    nav: float | None = Field(None, description="Net asset value")
-    fetched_at: datetime | None = Field(None, description="Fetch timestamp")
-
-
 class FundSearchResult(BaseModel):
     """Fund search result with relevance score."""
 
     fund: Fund
     relevance: float = Field(..., description="Search relevance score (0-1)")
     matched_field: str = Field(..., description="Which field matched: code, name, name_short")
-
-
-class FundDetail(Fund):
-    """Extended fund detail with scale history."""
-
-    scale_history: list[FundScale] = Field(default_factory=list, description="Recent scale history")
-
-    @classmethod
-    def from_fund(cls, fund: Fund, scale_history: list[FundScale] | None = None) -> "FundDetail":
-        return cls(**fund.model_dump(), scale_history=scale_history or [])

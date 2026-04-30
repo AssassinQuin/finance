@@ -9,12 +9,12 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from ..infra.http_client import HttpClient, http_client
-from .cache import HybridCache
+from .cache import FileCache
 from .cache_strategy import AssetTypeCacheStrategy, CacheStrategyBase
 from .config import Settings, config
 from .interfaces.cache import CacheABC
 from .interfaces.storage import StorageABC
-from .storage import HybridStorage
+from .storage import FileStorage
 
 if TYPE_CHECKING:
     from ..services.forex_service import ForexService
@@ -57,13 +57,13 @@ class Container:
     @property
     def cache(self) -> CacheABC:
         if self._cache is None:
-            self._cache = HybridCache()
+            self._cache = FileCache()
         return self._cache
 
     @property
     def storage(self) -> StorageABC:
         if self._storage is None:
-            self._storage = HybridStorage()
+            self._storage = FileStorage()
         return self._storage
 
     @property

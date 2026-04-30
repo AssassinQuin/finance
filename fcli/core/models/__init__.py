@@ -2,7 +2,7 @@
 
 from .asset import Asset, ExchangeRate, Quote
 from .base import AssetType, Market
-from .fund import Fund, FundDetail, FundScale, FundSearchResult, FundType, InvestType
+from .fund import Fund, FundSearchResult, FundType, InvestType
 from .gold import GoldReserve
 from .gold_supply_demand import GoldSupplyDemand
 from .gpr import GPR_COUNTRY_NAMES, GPRHistory, GPRIndexType
@@ -18,8 +18,6 @@ __all__ = [
     "ExchangeRate",
     # Fund models
     "Fund",
-    "FundDetail",
-    "FundScale",
     "FundSearchResult",
     "FundType",
     "InvestType",
