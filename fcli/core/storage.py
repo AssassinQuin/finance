@@ -83,7 +83,3 @@ class FileStorage(StorageABC):
         if count > 0:
             await self.save([])
         return count
-
-
-# Backward-compatible aliases
-HybridStorage = FileStorage

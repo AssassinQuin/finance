@@ -8,7 +8,7 @@ class CacheABC(ABC):
     """Abstract base class for cache implementations.
 
     Subclasses must implement async methods. Sync methods are optional;
-    they raise NotImplementedError by default for pure-async backends (e.g. PostgresCache).
+    they raise NotImplementedError by default.
     """
 
     def get(self, key: str) -> Any | None:

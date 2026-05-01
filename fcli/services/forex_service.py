@@ -5,7 +5,7 @@
 
 import asyncio
 
-from ..core.cache import HybridCache
+from ..core.cache import FileCache
 from ..core.config import Settings, config
 from ..core.interfaces.cache import CacheABC
 from ..core.interfaces.source import ForexSourceABC
@@ -24,7 +24,7 @@ class ForexService:
         client: HttpClient | None = None,
     ):
         self._sources = sources
-        self._cache = cache_backend or HybridCache()
+        self._cache = cache_backend or FileCache()
         self._config = settings or config
         self._http_client = client or http_client
 

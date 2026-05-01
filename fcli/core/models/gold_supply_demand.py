@@ -32,8 +32,6 @@ class GoldSupplyDemand(BaseModel):
 
     data_source: str = "WGC"
     fetch_time: datetime | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
 
     def to_display_dict(self) -> dict:
         return {

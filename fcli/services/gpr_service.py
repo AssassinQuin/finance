@@ -2,7 +2,7 @@
 GPR (地缘政治风险指数) 服务模块
 """
 
-from datetime import date, timedelta
+from datetime import date
 
 from dateutil.relativedelta import relativedelta
 
@@ -33,14 +33,12 @@ class GPRService:
 
         await gpr_history_store.ensure_schema()
 
-        last_update = await gpr_history_store.get_last_update_time()
+        last_update = await gpr_history_store.get_latest_date()
         now = utcnow()
         stale_days = self._config.datasource.gpr.stale_days
 
         if last_update is not None:
-            if last_update.tzinfo is not None:
-                last_update = last_update.replace(tzinfo=None)
-            if now - last_update < timedelta(days=stale_days):
+            if (now.date() - last_update).days < stale_days:
                 return
 
         logger.info("GPR data cache expired (%s days), triggering auto-update...", stale_days)

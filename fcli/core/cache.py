@@ -74,7 +74,3 @@ class FileCache(CacheABC):
     async def async_clear(self):
         self.clear()
         await self._async_save()
-
-
-# Backward-compatible aliases
-HybridCache = FileCache

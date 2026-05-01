@@ -3,12 +3,12 @@
 from ..core.code_mapper import code_mapper
 from ..core.interfaces.storage import StorageABC
 from ..core.models import Asset
-from ..core.storage import HybridStorage
+from ..core.storage import FileStorage
 
 
 class WatchlistService:
     def __init__(self, storage: StorageABC | None = None):
-        self._storage = storage or HybridStorage()
+        self._storage = storage or FileStorage()
 
     async def list_assets(self) -> list[Asset]:
         return await self._storage.load()

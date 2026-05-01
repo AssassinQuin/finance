@@ -12,12 +12,12 @@ fcli v0.2.0 共 9 张数据库表，经分析发现 3 张表只写不读（quote
 
 ```
 Task 1: 保存记忆 + 生成文档 + 切分支          ✅
-Task 2: Phase 1 - 删除冗余表和代码             ⬜ (blocked by 1)
-Task 3: Phase 2 - 重构保留表结构               ⬜ (blocked by 2)
-Task 4: Phase 3 - 统一 Store 基类              ⬜ (blocked by 3)
-Task 5: Phase 4 - 简化缓存和存储层             ⬜ (blocked by 4)
-Task 6: Phase 5 - 清理引用 + 更新迁移脚本       ⬜ (blocked by 5)
-Task 7: Phase 6 - 验证 + 测试                  ⬜ (blocked by 6)
+Task 2: Phase 1 - 删除冗余表和代码             ✅
+Task 3: Phase 2 - 重构保留表结构               ✅
+Task 4: Phase 3 - 统一 Store 基类              ✅
+Task 5: Phase 4 - 简化缓存和存储层             ✅
+Task 6: Phase 5 - 清理引用 + 更新迁移脚本       ✅
+Task 7: Phase 6 - 验证 + 测试                  ✅
 ```
 
 ---

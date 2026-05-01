@@ -1,89 +1,80 @@
 """Gold reserves store - PostgreSQL flat table implementation."""
 
 from datetime import date
-from typing import Any
 
 from dateutil.relativedelta import relativedelta
 
-from ...utils.logger import get_logger
 from ...utils.time_util import MONTH_FORMAT, utcnow
 from ..database import Database
 from ..models.base import SOURCE_IMF
 from ..models.gold import GoldReserve
+from .base import BaseStore
 
 
-class GoldReserveStore:
+class GoldReserveStore(BaseStore[GoldReserve]):
     """Store for gold reserve data using flat gold_reserves table."""
 
-    _logger = get_logger("fcli.stores.gold")
+    def _row_to_model(self, row) -> GoldReserve:
+        d = dict(row)
+        return GoldReserve(
+            country_code=d["country_code"],
+            country_name=d["country_name"],
+            amount_tonnes=float(d["gold_tonnes"]) if d["gold_tonnes"] else 0.0,
+            report_date=d.get("data_date") or d.get("report_date"),
+            fetch_time=d.get("fetched_at"),
+            data_source=d.get("data_source", ""),
+        )
 
     async def save(self, data: GoldReserve) -> bool:
-        if not Database.is_enabled():
-            return False
-
-        try:
-            await Database.execute(
-                """
-                INSERT INTO gold_reserves (country_code, country_name, gold_tonnes, report_date, data_source, fetched_at)
-                VALUES ($1, $2, $3, $4, $5, $6)
-                ON CONFLICT (country_code, report_date) DO UPDATE SET
-                    gold_tonnes = EXCLUDED.gold_tonnes,
-                    fetched_at = EXCLUDED.fetched_at,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
-                data.country_code,
-                data.country_name,
-                data.amount_tonnes,
-                data.report_date or date.today(),
-                data.data_source or SOURCE_IMF,
-                utcnow(),
-            )
-            return True
-        except Exception as e:
-            self._logger.error(f"Failed to save gold reserve {data.country_code}: {e}")
-            return False
+        return await self._safe_execute(
+            """
+            INSERT INTO gold_reserves (country_code, country_name, gold_tonnes, report_date, data_source, fetched_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (country_code, report_date) DO UPDATE SET
+                gold_tonnes = EXCLUDED.gold_tonnes,
+                fetched_at = EXCLUDED.fetched_at
+            """,
+            data.country_code,
+            data.country_name,
+            data.amount_tonnes,
+            data.report_date or date.today(),
+            data.data_source or SOURCE_IMF,
+            utcnow(),
+            error_msg=f"Failed to save gold reserve {data.country_code}",
+        )
 
     async def save_many(self, data_list: list[GoldReserve]) -> int:
         return await self.save_batch(data_list)
 
     async def save_batch(self, data_list: list[GoldReserve]) -> int:
-        if not Database.is_enabled() or not data_list:
+        if not data_list:
             return 0
-
-        try:
-            args_list = [
-                (
-                    d.country_code,
-                    d.country_name,
-                    d.amount_tonnes,
-                    d.report_date or date.today(),
-                    d.data_source or SOURCE_IMF,
-                    utcnow(),
-                )
-                for d in data_list
-            ]
-            await Database.execute_many(
-                """
-                INSERT INTO gold_reserves (country_code, country_name, gold_tonnes, report_date, data_source, fetched_at)
-                VALUES ($1, $2, $3, $4, $5, $6)
-                ON CONFLICT (country_code, report_date) DO UPDATE SET
-                    gold_tonnes = EXCLUDED.gold_tonnes,
-                    fetched_at = EXCLUDED.fetched_at,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
-                args_list,
+        args_list = [
+            (
+                d.country_code,
+                d.country_name,
+                d.amount_tonnes,
+                d.report_date or date.today(),
+                d.data_source or SOURCE_IMF,
+                utcnow(),
             )
-            return len(args_list)
-        except Exception as e:
-            self._logger.error(f"Failed to save {len(data_list)} gold reserves: {e}")
-            return 0
+            for d in data_list
+        ]
+        return await self._safe_execute_many(
+            """
+            INSERT INTO gold_reserves (country_code, country_name, gold_tonnes, report_date, data_source, fetched_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (country_code, report_date) DO UPDATE SET
+                gold_tonnes = EXCLUDED.gold_tonnes,
+                fetched_at = EXCLUDED.fetched_at
+            """,
+            args_list,
+            error_msg=f"Failed to save {len(data_list)} gold reserves",
+        )
 
     async def get_latest(self, country_code: str | None = None) -> GoldReserve | None:
-        if not Database.is_enabled():
-            return None
-
         if country_code:
-            row = await Database.fetch_one(
+            return await self._fetch_one(
                 """
                 SELECT id, country_code, country_name, gold_tonnes,
                        report_date as data_date, fetched_at, data_source
@@ -94,28 +85,19 @@ class GoldReserveStore:
                 """,
                 country_code,
             )
-        else:
-            row = await Database.fetch_one(
-                """
-                SELECT id, country_code, country_name, gold_tonnes,
-                       report_date as data_date, fetched_at, data_source
-                FROM gold_reserves
-                ORDER BY report_date DESC
-                LIMIT 1
-                """
-            )
-
-        if not row:
-            return None
-
-        return self._row_to_model(row)
+        return await self._fetch_one(
+            """
+            SELECT id, country_code, country_name, gold_tonnes,
+                   report_date as data_date, fetched_at, data_source
+            FROM gold_reserves
+            ORDER BY report_date DESC
+            LIMIT 1
+            """
+        )
 
     async def get_by_date(self, data_date: date, country_code: str | None = None) -> GoldReserve | None:
-        if not Database.is_enabled():
-            return None
-
         if country_code:
-            row = await Database.fetch_one(
+            return await self._fetch_one(
                 """
                 SELECT id, country_code, country_name, gold_tonnes,
                        report_date as data_date, fetched_at, data_source
@@ -125,29 +107,20 @@ class GoldReserveStore:
                 country_code,
                 data_date,
             )
-        else:
-            row = await Database.fetch_one(
-                """
-                SELECT id, country_code, country_name, gold_tonnes,
-                       report_date as data_date, fetched_at, data_source
-                FROM gold_reserves
-                WHERE report_date = $1
-                ORDER BY gold_tonnes DESC
-                LIMIT 1
-                """,
-                data_date,
-            )
-
-        if not row:
-            return None
-
-        return self._row_to_model(row)
+        return await self._fetch_one(
+            """
+            SELECT id, country_code, country_name, gold_tonnes,
+                   report_date as data_date, fetched_at, data_source
+            FROM gold_reserves
+            WHERE report_date = $1
+            ORDER BY gold_tonnes DESC
+            LIMIT 1
+            """,
+            data_date,
+        )
 
     async def get_all_by_date(self, data_date: date) -> list[GoldReserve]:
-        if not Database.is_enabled():
-            return []
-
-        rows = await Database.fetch_all(
+        return await self._fetch_all(
             """
             SELECT id, country_code, country_name, gold_tonnes,
                    report_date as data_date, fetched_at, data_source
@@ -158,32 +131,17 @@ class GoldReserveStore:
             data_date,
         )
 
-        return [self._row_to_model(row) for row in rows]
-
     async def get_latest_date(self) -> date | None:
-        if not Database.is_enabled():
-            return None
-
-        row = await Database.fetch_one("SELECT MAX(report_date) as max_date FROM gold_reserves")
+        row = await self._fetch_raw_one("SELECT MAX(report_date) as max_date FROM gold_reserves")
         return row["max_date"] if row and row["max_date"] else None
 
     async def get_all_latest_dates(self) -> dict[str, date]:
-        if not Database.is_enabled():
-            return {}
-
-        rows = await Database.fetch_all(
-            """
-            SELECT country_code, MAX(report_date) as latest_date
-            FROM gold_reserves
-            GROUP BY country_code
-            """
+        rows = await self._fetch_raw_all(
+            "SELECT country_code, MAX(report_date) as latest_date FROM gold_reserves GROUP BY country_code"
         )
         return {row["country_code"]: row["latest_date"] for row in rows}
 
-    async def get_latest_with_stats(
-        self,
-        min_date: date | None = None,
-    ) -> list[dict]:
+    async def get_latest_with_stats(self, min_date: date | None = None) -> list[dict]:
         if not Database.is_enabled():
             return []
 
@@ -251,15 +209,8 @@ class GoldReserveStore:
 
         return [dict(row) for row in rows]
 
-    async def get_country_history(
-        self,
-        country_code: str,
-        days: int = 365,
-    ) -> list[GoldReserve]:
-        if not Database.is_enabled():
-            return []
-
-        rows = await Database.fetch_all(
+    async def get_country_history(self, country_code: str, days: int = 365) -> list[GoldReserve]:
+        return await self._fetch_all(
             """
             SELECT id, country_code, country_name, gold_tonnes,
                    report_date as data_date, fetched_at, data_source
@@ -272,13 +223,7 @@ class GoldReserveStore:
             country_code,
         )
 
-        return [self._row_to_model(row) for row in rows]
-
-    async def get_top_countries_history(
-        self,
-        top_n: int = 5,
-        months: int = 36,
-    ) -> dict[str, list[dict]]:
+    async def get_top_countries_history(self, top_n: int = 5, months: int = 36) -> dict[str, list[dict]]:
         if not Database.is_enabled():
             return {}
 
@@ -325,16 +270,6 @@ class GoldReserveStore:
             )
 
         return result
-
-    def _row_to_model(self, row: Any) -> GoldReserve:
-        return GoldReserve(
-            country_code=row["country_code"],
-            country_name=row["country_name"],
-            amount_tonnes=float(row["gold_tonnes"]) if row["gold_tonnes"] else 0.0,
-            report_date=row["data_date"],
-            fetch_time=row["fetched_at"],
-            data_source=row.get("data_source", ""),
-        )
 
 
 GoldStore = GoldReserveStore

@@ -30,7 +30,6 @@ class Fund(BaseModel):
 
     code: str = Field(..., description="Fund code (基金代码)")
     name: str = Field(..., description="Full fund name (基金全称)")
-    name_short: str | None = Field(None, description="Short name (基金简称)")
     fund_type: FundType = Field(..., description="Fund type: INDEX, ETF, FUND")
     market: Market = Field(default=Market.CN, description="Market: CN, HK, US")
     invest_type: InvestType | None = Field(None, description="Investment type")
@@ -39,17 +38,29 @@ class Fund(BaseModel):
     custody_fee: float | None = Field(None, description="Annual custody fee rate")
 
     fund_company: str | None = Field(None, description="Fund company")
-    tracking_index: str | None = Field(None, description="Tracking index")
-    inception_date: date | None = Field(None, description="Inception date")
-    listing_date: date | None = Field(None, description="Listing date (for ETFs)")
 
     scale: float | None = Field(None, description="Current scale in 100M yuan (规模-亿元)")
     share: float | None = Field(None, description="Shares in 100M (份额-亿份)")
     nav: float | None = Field(None, description="Net asset value (单位净值)")
     scale_date: date | None = Field(None, description="Scale data date")
 
-    is_active: bool = Field(default=True, description="Is fund active")
     extra: dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def name_short(self) -> str | None:
+        return self.extra.get("name_short")
+
+    @property
+    def tracking_index(self) -> str | None:
+        return self.extra.get("tracking_index")
+
+    @property
+    def inception_date(self) -> date | None:
+        return self.extra.get("inception_date")
+
+    @property
+    def listing_date(self) -> date | None:
+        return self.extra.get("listing_date")
 
 
 class FundSearchResult(BaseModel):

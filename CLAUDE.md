@@ -38,11 +38,11 @@ run.py → CLI (commands/) → Services (services/) → Container (core/containe
 - **Container** (`core/container.py`): Lazy-loaded singleton DI. All services constructed here. Replaceable dependencies for testing.
 - **Services** (`services/`): Business logic. Each service receives its dependencies (scrapers, cache, stores) via constructor injection.
 - **Scrapers** (`services/scrapers/`): Data source layer. `BaseScraper[T]` generic pattern. `QuoteSourceABC` / `ForexSourceABC` for quote and forex sources. Multiple sources with fallback.
-- **Stores** (`core/stores/`): Data access layer. Single-table queries only (no JOINs). PostgreSQL via asyncpg.
-- **Models** (`core/models/`): Pydantic v2 domain models. `Asset`, `AssetType`, `Market`, `GoldReserve`, `GPRHistory`, `Fund`, etc.
+- **Stores** (`core/stores/`): Data access layer. Single-table queries only (no JOINs). All stores extend `BaseStore[T]` generic base class. PostgreSQL via asyncpg.
+- **Models** (`core/models/`): Pydantic v2 domain models. `Asset`, `AssetType`, `Market`, `GoldReserve`, `GPRHistory`, `Fund`, `WatchlistAssetDB`, etc.
 - **Interfaces** (`core/interfaces/`): Protocol and ABC definitions for cache, database, http, source, storage.
-- **Cache** (`core/cache.py`): Hybrid cache — PostgreSQL UNLOGGED table with file fallback. Dynamic TTL via `AssetTypeCacheStrategy`.
-- **Storage** (`core/storage.py`): `HybridStorage` — PostgreSQL with JSON file degradation.
+- **Cache** (`core/cache.py`): `FileCache` — file-based cache with TTL support. Dynamic TTL via `AssetTypeCacheStrategy`.
+- **Storage** (`core/storage.py`): `FileStorage` — file-based JSON storage for watchlist.
 - **Config** (`core/config.py`): Nested Pydantic Settings. Env prefix `FCLI_`, nested delimiter `__` (e.g., `FCLI__DB__HOST`).
 - **Code Mapper** (`core/code_mapper.py`): Unified code↔api_code/secid conversion across markets.
 
