@@ -22,9 +22,6 @@ class EastmoneyQuoteSource(QuoteSourceABC):
     def name(self) -> str:
         return "eastmoney"
 
-    async def is_available(self) -> bool:
-        return True
-
     async def fetch_single(self, asset: Asset) -> Quote | None:
         secid = code_mapper.to_eastmoney_secid(asset.api_code, asset.market)
         if not secid:

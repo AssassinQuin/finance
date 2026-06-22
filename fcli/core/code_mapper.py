@@ -49,6 +49,12 @@ class CodeMapper:
 
         return AssetType.STOCK
 
+    def is_fund_ambiguous(self, code: str) -> bool:
+        """6 位 0 开头数字代码既可能是深市股票（000001=平安银行），
+        也可能是开放式基金（000001=华夏成长），无法按前缀静态区分，
+        需要 watchlist add 时调用基金接口探针验证。"""
+        return code.isdigit() and len(code) == 6 and code[0] == "0"
+
     def to_sina_code(self, code: str, market: Market) -> str:
         from .models.base import Market
 

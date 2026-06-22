@@ -9,12 +9,12 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from ..infra.http_client import HttpClient, http_client
-from .cache import HybridCache
+from .cache import FileCache
 from .cache_strategy import AssetTypeCacheStrategy, CacheStrategyBase
 from .config import Settings, config
 from .interfaces.cache import CacheABC
 from .interfaces.storage import StorageABC
-from .storage import HybridStorage
+from .storage import FileStorage
 
 if TYPE_CHECKING:
     from ..services.forex_service import ForexService
@@ -57,13 +57,13 @@ class Container:
     @property
     def cache(self) -> CacheABC:
         if self._cache is None:
-            self._cache = HybridCache()
+            self._cache = FileCache()
         return self._cache
 
     @property
     def storage(self) -> StorageABC:
         if self._storage is None:
-            self._storage = HybridStorage()
+            self._storage = FileStorage()
         return self._storage
 
     @property
@@ -111,12 +111,14 @@ class Container:
     @property
     def gold_reserve_service(self) -> GoldReserveService:
         if self._gold_reserve_service is None:
+            from ..core.stores.gold import GoldReserveStore
             from ..services.gold_reserve_service import GoldReserveService
             from ..services.scrapers.akshare_scraper import AkShareScraper
             from ..services.scrapers.imf_scraper import IMFScraper
             from ..services.scrapers.ria_scraper import RIAScraper
 
             self._gold_reserve_service = GoldReserveService(
+                gold_reserve_store=GoldReserveStore(),
                 imf_scraper=IMFScraper(
                     http_client=self.http_client,
                     settings=self._config,
@@ -131,6 +133,7 @@ class Container:
     @property
     def gold_supply_demand_service(self) -> GoldSupplyDemandService:
         if self._gold_supply_demand_service is None:
+            from ..core.stores.gold_supply_demand import GoldSupplyDemandStore
             from ..services.gold_supply_demand_service import GoldSupplyDemandService
             from ..services.scrapers.wgc_scraper import WGCScraper
 
@@ -138,12 +141,14 @@ class Container:
                 wgc_scraper=WGCScraper(
                     http_client=self.http_client,
                 ),
+                gold_supply_demand_store=GoldSupplyDemandStore(),
             )
         return self._gold_supply_demand_service
 
     @property
     def forex_service(self) -> ForexService:
         if self._forex_service is None:
+            from ..core.stores.exchange_rate import ExchangeRateStore
             from ..services.forex_service import ForexService
             from ..services.scrapers.exchangerate_source import ExchangeRateSource
             from ..services.scrapers.frankfurter_source import FrankfurterSource
@@ -154,6 +159,7 @@ class Container:
             ]
             self._forex_service = ForexService(
                 sources=sources,
+                exchange_rate_store=ExchangeRateStore(),
                 cache_backend=self.cache,
                 settings=self._config,
                 client=self.http_client,
@@ -163,10 +169,12 @@ class Container:
     @property
     def gpr_service(self) -> GPRService:
         if self._gpr_service is None:
+            from ..core.stores.gpr import GPRHistoryStore
             from ..services.gpr_service import GPRService
             from ..services.scrapers.gpr_scraper import GPRScraper
 
             self._gpr_service = GPRService(
+                gpr_history_store=GPRHistoryStore(),
                 settings=self._config,
                 gpr_scraper=GPRScraper(),
             )
@@ -175,10 +183,12 @@ class Container:
     @property
     def fund_service(self) -> FundService:
         if self._fund_service is None:
+            from ..core.stores.fund import FundStore
             from ..services.fund_service import FundService
             from ..services.scrapers.fund_scraper import FundScraper
 
             self._fund_service = FundService(
+                fund_store=FundStore(),
                 fund_scraper=FundScraper(),
             )
         return self._fund_service
@@ -186,10 +196,16 @@ class Container:
     @property
     def watchlist_service(self) -> WatchlistService:
         if self._watchlist_service is None:
+            from ..services.scrapers.fund_quote_source import FundQuoteSource
             from ..services.watchlist_service import WatchlistService
 
+            fund_probe = FundQuoteSource(
+                http_client=self.http_client,
+                config=self._config,
+            )
             self._watchlist_service = WatchlistService(
                 storage=self.storage,
+                fund_probe=fund_probe,
             )
         return self._watchlist_service
 

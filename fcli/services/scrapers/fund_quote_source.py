@@ -23,9 +23,6 @@ class FundQuoteSource(QuoteSourceABC):
     def name(self) -> str:
         return "fund_1234567"
 
-    async def is_available(self) -> bool:
-        return True
-
     async def fetch_single(self, asset: Asset) -> Quote | None:
         quotes = await self.fetch_all([asset])
         return quotes[0] if quotes else None

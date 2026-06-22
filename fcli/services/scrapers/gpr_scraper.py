@@ -3,7 +3,6 @@
 from datetime import datetime
 from io import BytesIO
 
-import aiohttp
 import pandas as pd
 
 from fcli.core.config import Settings, config
@@ -95,7 +94,12 @@ def _parse_period(date_val) -> str | None:
 
 
 class GPRScraper:
-    """GPR data scraper from Caldara-Iacoviello dataset."""
+    """GPR data scraper from Caldara-Iacoviello dataset.
+
+    注：有意不继承 BaseScraper。BaseScraper 契约是单一 scrape() -> ScraperResult[T]，
+    而 GPR 数据源支持两种抓取模式（fetch_gpr_data 仅全球 / fetch_full_data 含国家细分），
+    调用方需要按场景选择。强行套 BaseScraper 会折中掉这种双模式语义。
+    """
 
     def __init__(self, http_client_instance: HttpClient | None = None, settings: Settings | None = None):
         self._config = settings or config
@@ -118,15 +122,14 @@ class GPRScraper:
         pass
 
     async def _download_excel(self) -> bytes:
-        proxy = self._get_proxy()
-        timeout = aiohttp.ClientTimeout(total=120, connect=30)
-        session = await self._http_client.get_session()
-
-        async with session.get(self.data_url, proxy=proxy, timeout=timeout) as response:
-            if response.status != 200:
-                text = await response.text()
-                raise Exception(f"GPR data fetch failed: {response.status} - {text}")
-            return await response.read()
+        data = await self._http_client.get_binary(
+            self.data_url,
+            use_proxy=bool(self._config.proxy.enabled),
+            timeout=120,
+        )
+        if data is None:
+            raise Exception("GPR data fetch failed: empty response")
+        return data
 
     async def fetch_gpr_data(self, start_year: int | None = None) -> dict[str, float]:
         excel_data = await self._download_excel()

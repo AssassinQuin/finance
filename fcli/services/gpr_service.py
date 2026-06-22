@@ -2,15 +2,14 @@
 GPR (地缘政治风险指数) 服务模块
 """
 
-from datetime import date, timedelta
+from datetime import date
 
 from dateutil.relativedelta import relativedelta
 
 from ..core.config import Settings
 from ..core.config import config as _config
-from ..core.database import Database
 from ..core.models import GPRHistory
-from ..core.stores.gpr import gpr_history_store
+from ..core.stores.gpr import GPRHistoryStore
 from ..utils.logger import get_logger
 from ..utils.time_util import utcnow
 from .scrapers.gpr_scraper import GPRScraper
@@ -21,26 +20,26 @@ logger = get_logger("fcli.gpr")
 class GPRService:
     def __init__(
         self,
+        gpr_history_store: GPRHistoryStore,
         settings: Settings | None = None,
         gpr_scraper: GPRScraper | None = None,
     ):
+        self._gpr_history_store = gpr_history_store
         self._config = settings or _config
         self._gpr_scraper = gpr_scraper or GPRScraper()
 
     async def _check_and_update_stale_data(self) -> None:
-        if not Database.is_enabled():
+        if not self._gpr_history_store.is_enabled:
             return
 
-        await gpr_history_store.ensure_schema()
+        await self._gpr_history_store.ensure_schema()
 
-        last_update = await gpr_history_store.get_last_update_time()
+        last_update = await self._gpr_history_store.get_latest_date()
         now = utcnow()
         stale_days = self._config.datasource.gpr.stale_days
 
         if last_update is not None:
-            if last_update.tzinfo is not None:
-                last_update = last_update.replace(tzinfo=None)
-            if now - last_update < timedelta(days=stale_days):
+            if (now.date() - last_update).days < stale_days:
                 return
 
         logger.info("GPR data cache expired (%s days), triggering auto-update...", stale_days)
@@ -55,10 +54,10 @@ class GPRService:
         country_code: str = "WLD",
         index_type: str = "GPR",
     ) -> dict[str, float]:
-        if not Database.is_enabled():
+        if not self._gpr_history_store.is_enabled:
             logger.warning("Database not available for GPR data.")
             return {}
-        records = await gpr_history_store.get_history(
+        records = await self._gpr_history_store.get_history(
             country_code=country_code,
             index_type=index_type,
             months=600,
@@ -73,7 +72,7 @@ class GPRService:
     ) -> list[dict]:
         await self._check_and_update_stale_data()
 
-        records = await gpr_history_store.get_history(
+        records = await self._gpr_history_store.get_history(
             country_code=country_code,
             index_type=index_type,
             months=months,
@@ -185,7 +184,7 @@ class GPRService:
 
         await self._check_and_update_stale_data()
 
-        records = await gpr_history_store.get_multi_country_latest(
+        records = await self._gpr_history_store.get_multi_country_latest(
             country_codes=country_codes,
         )
 
@@ -207,7 +206,7 @@ class GPRService:
         try:
             logger.info("Starting GPR data update...")
 
-            await gpr_history_store.ensure_schema()
+            await self._gpr_history_store.ensure_schema()
 
             scraper = self._gpr_scraper
             async with scraper:
@@ -247,7 +246,7 @@ class GPRService:
             if not records:
                 return {"success": False, "error": "No valid records to save"}
 
-            saved_count = await gpr_history_store.save_batch(records)
+            saved_count = await self._gpr_history_store.save_batch(records)
             logger.info(f"Saved {saved_count} records to database")
 
             return {

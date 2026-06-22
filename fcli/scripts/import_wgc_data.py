@@ -21,9 +21,11 @@ import argparse
 import logging
 
 from fcli.core.models.gold_supply_demand import GoldSupplyDemand
-from fcli.core.stores.gold_supply_demand import gold_supply_demand_store
+from fcli.core.stores.gold_supply_demand import GoldSupplyDemandStore
 from fcli.infra.http_client import HttpClient, run_async
 from fcli.services.scrapers.wgc_scraper import WGCScraper
+
+gold_supply_demand_store = GoldSupplyDemandStore()
 
 logging.basicConfig(
     level=logging.INFO,

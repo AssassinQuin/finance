@@ -12,20 +12,23 @@ class TestGPRHistoryStore:
 
     async def test_save_batch_gpr(self, db_setup, sample_gpr_data):
         """Test batch saving GPR data."""
+        store = GPRHistoryStore()
         records = [sample_gpr_data]
-        count = await GPRHistoryStore.save_batch(records)
+        count = await store.save_batch(records)
         assert count == 1
 
     async def test_get_latest_gpr(self, db_setup):
         """Test retrieving latest GPR."""
-        latest = await GPRHistoryStore.get_latest("WLD")
+        store = GPRHistoryStore()
+        latest = await store.get_latest("WLD")
         assert latest is not None
         assert latest.country_code == "WLD"
         assert latest.gpr_index >= 0
 
     async def test_get_gpr_history(self, db_setup):
         """Test retrieving GPR history."""
-        history = await GPRHistoryStore.get_history("WLD", months=12)
+        store = GPRHistoryStore()
+        history = await store.get_history("WLD", months=12)
         assert isinstance(history, list)
         if len(history) > 0:
             assert all(isinstance(h, GPRHistory) for h in history)

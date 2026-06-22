@@ -17,10 +17,12 @@ from datetime import date, datetime
 from fcli.core.config import config
 from fcli.core.database import Database
 from fcli.core.models import GoldReserve
-from fcli.core.stores.gold import gold_reserve_store
+from fcli.core.stores.gold import GoldReserveStore
 from fcli.infra.http_client import HttpClient, run_async
 from fcli.services.scrapers.imf_scraper import IMFScraper
 from fcli.utils.time_util import MONTH_FORMAT, utcnow
+
+gold_reserve_store = GoldReserveStore()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)

@@ -18,10 +18,6 @@ class DataSourceABC(ABC):
     def name(self) -> str:
         pass
 
-    @abstractmethod
-    async def is_available(self) -> bool:
-        pass
-
 
 class QuoteSourceABC(DataSourceABC):
     """Abstract base class for stock/fund quote sources."""

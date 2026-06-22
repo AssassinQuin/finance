@@ -17,3 +17,4 @@ def run_command(coro: Coroutine[Any, Any, T], error_msg: str) -> T:
         raise typer.Exit(1) from e
     finally:
         run_async(http_client.close())
+

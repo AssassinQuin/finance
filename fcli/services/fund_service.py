@@ -2,9 +2,8 @@
 
 from dateutil.relativedelta import relativedelta
 
-from ..core.database import Database
-from ..core.models import Fund, FundDetail, FundType
-from ..core.stores.fund import fund_store
+from ..core.models import Fund, FundType
+from ..core.stores.fund import FundStore
 from ..utils.logger import get_logger
 from ..utils.time_util import utcnow
 from .scrapers.fund_scraper import FundScraper
@@ -15,19 +14,23 @@ logger = get_logger("fcli.fund")
 class FundService:
     """Service for fund data operations."""
 
-    def __init__(self, fund_scraper: FundScraper | None = None):
+    def __init__(
+        self,
+        fund_store: FundStore,
+        fund_scraper: FundScraper | None = None,
+    ):
+        self._fund_store = fund_store
         self.scraper = fund_scraper or FundScraper()
 
     async def needs_monthly_update(self) -> bool:
-        if not Database.is_enabled():
+        if not self._fund_store.is_enabled:
             return False
 
         try:
-            row = await Database.fetch_one("SELECT MAX(updated_at) as last_update FROM funds")
-            if not row or not row.get("last_update"):
+            last_update = await self._fund_store.get_last_update_time()
+            if not last_update:
                 return True
 
-            last_update = row["last_update"]
             now = utcnow()
 
             threshold = now - relativedelta(months=1)
@@ -57,7 +60,7 @@ class FundService:
             logger.warning("No funds scraped")
             return 0
 
-        saved_count = await fund_store.save_batch(funds)
+        saved_count = await self._fund_store.save_batch(funds)
         logger.info(f"Saved {saved_count} funds to database")
 
         return saved_count
@@ -74,17 +77,13 @@ class FundService:
             logger.warning("No US indices scraped")
             return 0
 
-        saved_count = await fund_store.save_batch(funds)
+        saved_count = await self._fund_store.save_batch(funds)
         logger.info(f"Saved {saved_count} US indices to database")
 
         return saved_count
 
     async def search(self, query: str, fund_type: FundType | None = None, limit: int = 20) -> list[Fund]:
-        return await fund_store.search(query, fund_type, limit)
+        return await self._fund_store.search(query, fund_type, limit)
 
-    async def get_detail(self, code: str) -> FundDetail | None:
-        fund = await fund_store.get_by_code(code)
-        if not fund:
-            return None
-        scale_history = await fund_store.get_scale_history(code)
-        return FundDetail.from_fund(fund, scale_history)
+    async def get_by_code(self, code: str) -> Fund | None:
+        return await self._fund_store.get_by_code(code)

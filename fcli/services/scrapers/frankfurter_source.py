@@ -20,9 +20,6 @@ class FrankfurterSource(ForexSourceABC):
     def name(self) -> str:
         return "frankfurter"
 
-    async def is_available(self) -> bool:
-        return True
-
     async def fetch_rate(self, base_currency: str, quote_currency: str) -> ExchangeRate | None:
         url = f"{self._config.datasource.forex.frankfurter_base_url}/latest"
         params = {

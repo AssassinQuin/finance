@@ -1,4 +1,4 @@
-"""Storage implementations - PostgreSQL + File fallback."""
+"""Storage implementations - File-based JSON storage."""
 
 import asyncio
 import json
@@ -6,7 +6,6 @@ import os
 import tempfile
 from pathlib import Path
 
-from .database import Database
 from .interfaces.storage import StorageABC
 from .models import Asset
 
@@ -84,124 +83,3 @@ class FileStorage(StorageABC):
         if count > 0:
             await self.save([])
         return count
-
-
-class PostgresStorage(StorageABC):
-    """PostgreSQL-based storage using WatchlistAssetStore."""
-
-    def __init__(self):
-        from .stores.watchlist import WatchlistAssetStore
-
-        self._store = WatchlistAssetStore()
-
-    async def load(self) -> list[Asset]:
-        return await self._store.get_assets()
-
-    async def save(self, assets: list[Asset]):
-        import asyncio
-
-        if not assets:
-            return
-        await asyncio.gather(*[self._store.add(asset) for asset in assets])
-
-    async def add(self, asset: Asset) -> bool:
-        return await self._store.add(asset)
-
-    async def remove(self, code: str) -> bool:
-        return await self._store.remove(code)
-
-    async def get(self, code: str) -> Asset | None:
-        result = await self._store.get_by_code(code)
-        if result:
-            return Asset(
-                code=result.code,
-                market=result.market,
-                type=result.type,
-                api_code=result.api_code,
-                name=result.name,
-            )
-        return None
-
-    async def clear(self) -> int:
-        return await self._store.clear_all()
-
-
-class HybridStorage(StorageABC):
-    """Hybrid storage: PostgreSQL priority with automatic File fallback."""
-
-    def __init__(self):
-        self._file_storage = FileStorage()
-        self._postgres_storage: PostgresStorage | None = None
-        self._postgres_available = False
-        self._last_health_check = 0
-        self._health_check_interval = 60
-        self._initialized = False
-
-    async def _ensure_initialized(self):
-        if self._initialized:
-            return
-        self._initialized = True
-        await self._check_postgres_health()
-
-    async def _check_postgres_health(self) -> bool:
-        import time
-
-        current_time = time.time()
-        if current_time - self._last_health_check < self._health_check_interval:
-            return self._postgres_available
-
-        self._last_health_check = current_time
-
-        try:
-            await Database._ensure_initialized()
-            if Database.is_enabled():
-                if self._postgres_storage is None:
-                    self._postgres_storage = PostgresStorage()
-                self._postgres_available = True
-            else:
-                self._postgres_available = False
-        except Exception:
-            self._postgres_available = False
-
-        return self._postgres_available
-
-    async def load(self) -> list[Asset]:
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            return await self._postgres_storage.load()
-        return await self._file_storage.load()
-
-    async def save(self, assets: list[Asset]):
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            await self._postgres_storage.save(assets)
-        else:
-            await self._file_storage.save(assets)
-
-    async def add(self, asset: Asset) -> bool:
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            return await self._postgres_storage.add(asset)
-        return await self._file_storage.add(asset)
-
-    async def remove(self, code: str) -> bool:
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            return await self._postgres_storage.remove(code)
-        return await self._file_storage.remove(code)
-
-    async def get(self, code: str) -> Asset | None:
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            return await self._postgres_storage.get(code)
-        return await self._file_storage.get(code)
-
-    async def clear(self) -> int:
-        await self._ensure_initialized()
-        if await self._check_postgres_health() and self._postgres_storage:
-            return await self._postgres_storage.clear()
-        return await self._file_storage.clear()
-
-    @property
-    def is_postgres_available(self) -> bool:
-        return self._postgres_available

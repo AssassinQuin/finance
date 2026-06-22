@@ -46,9 +46,6 @@ class SinaQuoteSource(QuoteSourceABC):
     def name(self) -> str:
         return "sina"
 
-    async def is_available(self) -> bool:
-        return True
-
     async def fetch_single(self, asset: Asset) -> Quote | None:
         quotes = await self.fetch_all([asset])
         return quotes[0] if quotes else None

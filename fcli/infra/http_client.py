@@ -72,13 +72,14 @@ class HttpClient:
         use_proxy: bool = True,
         headers: dict | None = None,
         encoding: str | None = None,
+        timeout: float | None = None,
     ) -> Any:
         if self._semaphore is None:
             self._semaphore = asyncio.Semaphore(config.http.max_concurrent or 10)
 
         async with self._semaphore:
             return await self._fetch_internal(
-                url, params, text_mode, binary_mode, follow_redirects, use_proxy, headers, encoding
+                url, params, text_mode, binary_mode, follow_redirects, use_proxy, headers, encoding, timeout
             )
 
     async def _fetch_internal(
@@ -91,12 +92,13 @@ class HttpClient:
         use_proxy: bool = True,
         extra_headers: dict | None = None,
         encoding: str | None = None,
+        timeout: float | None = None,
     ) -> Any:
         session = await self.get_session()
 
         max_retries = config.http.max_retries or 1
         retry_delay = config.http.retry_delay or 0.5
-        total_timeout = config.http.total_timeout or 30
+        total_timeout = timeout if timeout is not None else (config.http.total_timeout or 30)
 
         proxy = None
         if use_proxy and config.proxy.enabled:
@@ -145,8 +147,8 @@ class HttpClient:
                 break
         return None
 
-    async def get_binary(self, url: str, use_proxy: bool = True) -> bytes | None:
-        result = await self.fetch(url, binary_mode=True, use_proxy=use_proxy)
+    async def get_binary(self, url: str, use_proxy: bool = True, timeout: float | None = None) -> bytes | None:
+        result = await self.fetch(url, binary_mode=True, use_proxy=use_proxy, timeout=timeout)
         return result if isinstance(result, bytes) else None
 
     async def close(self):

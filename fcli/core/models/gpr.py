@@ -1,6 +1,6 @@
 """GPR (Geopolitical Risk Index) models."""
 
-from datetime import date, datetime
+from datetime import date
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
@@ -83,7 +83,6 @@ class GPRHistory(BaseModel):
     gpr_index: float
     index_type: str = "GPR"
     data_source: str = "Caldara-Iacoviello"
-    created_at: datetime | None = None
 
     @property
     def country_name(self) -> str:

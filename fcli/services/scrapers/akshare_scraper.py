@@ -3,6 +3,7 @@ AkShare 数据源爬虫 - 中国黄金储备历史数据
 数据来源: 中国人民银行 / 国家外汇管理局 (via AkShare)
 """
 
+import asyncio
 import re
 from typing import Any
 
@@ -46,7 +47,7 @@ class AkShareScraper(BaseScraper):
         try:
             logger.info("Fetching China gold reserves from AkShare (PBOC)...")
 
-            df = ak.macro_china_foreign_exchange_gold()
+            df = await asyncio.to_thread(ak.macro_china_foreign_exchange_gold)
 
             if df is None or df.empty:
                 logger.warning("AkShare returned empty data")

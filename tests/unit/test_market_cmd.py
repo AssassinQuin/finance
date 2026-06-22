@@ -6,7 +6,7 @@ import pytest
 
 from fcli.commands.market import _get_fund_detail, _search_funds, _update_fund_data
 from fcli.core.models import FundType
-from tests.unit.conftest import make_sample_fund, make_sample_fund_detail
+from tests.unit.conftest import make_sample_fund
 
 
 def _make_session_mock():
@@ -59,21 +59,21 @@ class TestSearchFunds:
 
 class TestGetFundDetail:
     async def test_detail_found(self, mock_container, mock_presenter):
-        detail = make_sample_fund_detail()
-        mock_container.fund_service.get_detail.return_value = detail
+        fund = make_sample_fund()
+        mock_container.fund_service.get_by_code.return_value = fund
 
         result = await _get_fund_detail("510300")
 
-        assert result == detail
-        mock_container.fund_service.get_detail.assert_called_once_with("510300")
+        assert result == fund
+        mock_container.fund_service.get_by_code.assert_called_once_with("510300")
 
     async def test_detail_not_found(self, mock_container, mock_presenter):
-        mock_container.fund_service.get_detail.return_value = None
+        mock_container.fund_service.get_by_code.return_value = None
 
         result = await _get_fund_detail("000000")
 
         assert result is None
-        mock_container.fund_service.get_detail.assert_called_once_with("000000")
+        mock_container.fund_service.get_by_code.assert_called_once_with("000000")
 
 
 class TestUpdateFundData:

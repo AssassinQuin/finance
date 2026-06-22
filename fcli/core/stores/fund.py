@@ -1,168 +1,136 @@
 """Fund store for database operations."""
 
 import json
+from datetime import datetime
 
-from ...utils.logger import get_logger
 from ..database import Database
-from ..models import Fund, FundScale, FundType, InvestType
+from ..models import Fund, FundType, InvestType
 from ..models.base import Market
-
-logger = get_logger("fcli.store.fund")
+from .base import BaseStore
 
 _INSERT_SQL = """
     INSERT INTO funds (
-        fund_code, fund_name, fund_name_short, fund_type, market,
+        fund_code, fund_name, fund_type, market,
         invest_type, management_fee, custody_fee,
-        fund_company, tracking_index, inception_date, listing_date,
-        is_active, extra
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        fund_company, extra
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
     ON CONFLICT (fund_code) DO UPDATE SET
         fund_name = EXCLUDED.fund_name,
-        fund_name_short = EXCLUDED.fund_name_short,
         fund_type = EXCLUDED.fund_type,
         market = EXCLUDED.market,
         invest_type = EXCLUDED.invest_type,
         management_fee = EXCLUDED.management_fee,
         custody_fee = EXCLUDED.custody_fee,
         fund_company = EXCLUDED.fund_company,
-        tracking_index = EXCLUDED.tracking_index,
-        inception_date = EXCLUDED.inception_date,
-        listing_date = EXCLUDED.listing_date,
-        is_active = EXCLUDED.is_active,
         extra = EXCLUDED.extra
 """
 
+_SELECT_SQL = """
+    SELECT fund_code, fund_name, fund_type, market,
+           invest_type, management_fee, custody_fee,
+           fund_company, extra
+    FROM funds
+"""
 
-class FundStore:
+
+def _build_extra(fund: Fund) -> dict:
+    """Build extra dict with fields moved from dedicated columns."""
+    extra = dict(fund.extra) if fund.extra else {}
+    if fund.name_short:
+        extra["name_short"] = fund.name_short
+    if fund.tracking_index:
+        extra["tracking_index"] = fund.tracking_index
+    if fund.inception_date:
+        extra["inception_date"] = str(fund.inception_date)
+    if fund.listing_date:
+        extra["listing_date"] = str(fund.listing_date)
+    return extra
+
+
+class FundStore(BaseStore[Fund]):
+    def _row_to_model(self, row) -> Fund:
+        d = dict(row)
+        extra_raw = d.get("extra")
+        if isinstance(extra_raw, str):
+            extra = json.loads(extra_raw) if extra_raw else {}
+        else:
+            extra = extra_raw or {}
+
+        invest_type_raw = d.get("invest_type")
+        invest_type = InvestType(invest_type_raw) if invest_type_raw else None
+
+        return Fund(
+            code=d["fund_code"],
+            name=d["fund_name"],
+            fund_type=FundType(d["fund_type"]),
+            market=Market(d["market"]),
+            invest_type=invest_type,
+            management_fee=float(d["management_fee"]) if d.get("management_fee") else None,
+            custody_fee=float(d["custody_fee"]) if d.get("custody_fee") else None,
+            fund_company=d.get("fund_company"),
+            extra=extra,
+        )
+
     async def save(self, fund: Fund) -> bool:
-        if not Database.is_enabled():
-            return False
+        return await self._safe_execute(
+            _INSERT_SQL,
+            fund.code,
+            fund.name,
+            fund.fund_type.value,
+            fund.market.value,
+            fund.invest_type.value if fund.invest_type else None,
+            fund.management_fee,
+            fund.custody_fee,
+            fund.fund_company,
+            json.dumps(_build_extra(fund)),
+            error_msg=f"Failed to save fund {fund.code}",
+        )
 
-        try:
-            await Database.execute(
-                _INSERT_SQL,
+    async def save_batch(self, funds: list[Fund]) -> int:
+        if not funds:
+            return 0
+        args_list = [
+            (
                 fund.code,
                 fund.name,
-                fund.name_short,
                 fund.fund_type.value,
                 fund.market.value,
                 fund.invest_type.value if fund.invest_type else None,
                 fund.management_fee,
                 fund.custody_fee,
                 fund.fund_company,
-                fund.tracking_index,
-                fund.inception_date,
-                fund.listing_date,
-                fund.is_active,
-                fund.extra,
+                json.dumps(_build_extra(fund)),
             )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to save fund {fund.code}: {e}")
-            return False
-
-    async def save_batch(self, funds: list[Fund]) -> int:
-        if not Database.is_enabled():
-            return 0
-
-        try:
-            args_list = [
-                (
-                    fund.code,
-                    fund.name,
-                    fund.name_short,
-                    fund.fund_type.value,
-                    fund.market.value,
-                    fund.invest_type.value if fund.invest_type else None,
-                    fund.management_fee,
-                    fund.custody_fee,
-                    fund.fund_company,
-                    fund.tracking_index,
-                    fund.inception_date,
-                    fund.listing_date,
-                    fund.is_active,
-                    fund.extra,
-                )
-                for fund in funds
-            ]
-            await Database.execute_many(_INSERT_SQL, args_list)
-            return len(funds)
-        except Exception as e:
-            logger.error(f"Failed to save fund batch: {e}")
-            return 0
-
-    async def save_scale(self, scale: FundScale) -> bool:
-        if not Database.is_enabled():
-            return False
-
-        try:
-            await Database.execute(
-                """
-                INSERT INTO fund_scales (
-                    fund_id, report_date, scale, share, nav, fetched_at
-                ) SELECT id, $2, $3, $4, $5, $6 FROM funds WHERE fund_code = $1
-                ON CONFLICT (fund_id, report_date) DO UPDATE SET
-                    scale = EXCLUDED.scale,
-                    share = EXCLUDED.share,
-                    nav = EXCLUDED.nav,
-                    fetched_at = EXCLUDED.fetched_at
-                """,
-                scale.fund_code,
-                scale.report_date,
-                scale.scale,
-                scale.share,
-                scale.nav,
-                scale.fetched_at,
-            )
-            return True
-        except Exception as e:
-            logger.error(f"Failed to save fund scale {scale.fund_code}: {e}")
-            return False
+            for fund in funds
+        ]
+        return await self._safe_execute_many(
+            _INSERT_SQL,
+            args_list,
+            error_msg="Failed to save fund batch",
+        )
 
     async def get_by_code(self, code: str) -> Fund | None:
-        if not Database.is_enabled():
-            return None
+        return await self._fetch_one(f"{_SELECT_SQL} WHERE fund_code = $1", code)
 
-        try:
-            row = await Database.fetch_one(
-                """
-                SELECT fund_code, fund_name, fund_name_short, fund_type, market,
-                       invest_type, management_fee, custody_fee,
-                       fund_company, tracking_index, inception_date, listing_date,
-                       is_active, extra
-                FROM funds
-                WHERE fund_code = $1
-                """,
-                code,
-            )
-            if not row:
-                return None
-            return self._row_to_model(dict(row))
-        except Exception as e:
-            logger.error(f"Failed to get fund {code}: {e}")
+    async def get_last_update_time(self) -> datetime | None:
+        """返回 funds 表最大的 updated_at，用于判断是否需要刷新。"""
+        row = await Database.fetch_one("SELECT MAX(updated_at) as last_update FROM funds")
+        if not row:
             return None
+        return row.get("last_update")
 
-    async def search(
-        self,
-        query: str,
-        fund_type: FundType | None = None,
-        limit: int = 20,
-    ) -> list[Fund]:
+    async def search(self, query: str, fund_type: FundType | None = None, limit: int = 20) -> list[Fund]:
         if not Database.is_enabled():
             return []
 
         try:
             await Database.execute("SELECT set_limit(0.2)")
 
-            sql = """
-                SELECT fund_code, fund_name, fund_name_short, fund_type, market,
-                       invest_type, management_fee, custody_fee,
-                       fund_company, tracking_index, inception_date, listing_date,
-                       is_active, extra
-                FROM funds
+            sql = f"""
+                {_SELECT_SQL}
                 WHERE fund_code % $1
                    OR fund_name % $1
-                   OR COALESCE(fund_name_short, fund_name) % $1
+                   OR COALESCE(extra->>'name_short', fund_name) % $1
             """
             params: list[str | int] = [query]
 
@@ -174,115 +142,19 @@ class FundStore:
                 """ ORDER BY GREATEST(
                 similarity(fund_code, $1),
                 similarity(fund_name, $1),
-                similarity(COALESCE(fund_name_short, fund_name), $1)
+                similarity(COALESCE(extra->>'name_short', fund_name), $1)
             ) DESC LIMIT $2"""
                 if not fund_type
                 else """ ORDER BY GREATEST(
                 similarity(fund_code, $1),
                 similarity(fund_name, $1),
-                similarity(COALESCE(fund_name_short, fund_name), $1)
+                similarity(COALESCE(extra->>'name_short', fund_name), $1)
             ) DESC LIMIT $3"""
             )
             params.append(limit)
 
             rows = await Database.fetch_all(sql, *params)
-            return [self._row_to_model(dict(row)) for row in rows]
+            return [self._row_to_model(row) for row in rows]
         except Exception as e:
-            logger.error(f"Failed to search funds: {e}")
+            self._logger.error(f"Failed to search funds: {e}")
             return []
-
-    async def get_stale_funds(self, days: int = 30) -> list[str]:
-        if not Database.is_enabled():
-            return []
-
-        try:
-            fund_rows = await Database.fetch_all("SELECT id, fund_code FROM funds")
-            if not fund_rows:
-                return []
-
-            fund_map = {row["id"]: row["fund_code"] for row in fund_rows}
-            fund_ids = list(fund_map.keys())
-
-            scale_rows = await Database.fetch_all(
-                """
-                SELECT DISTINCT fund_id
-                FROM fund_scales
-                WHERE fund_id = ANY($1)
-                  AND fetched_at >= NOW() - $2::interval * '1 day'
-                """,
-                fund_ids,
-                days,
-            )
-            fresh_ids = {row["fund_id"] for row in scale_rows}
-            return [code for fid, code in fund_map.items() if fid not in fresh_ids]
-        except Exception as e:
-            logger.error(f"Failed to get stale funds: {e}")
-            return []
-
-    async def get_scale_history(self, code: str, limit: int = 12) -> list[FundScale]:
-        if not Database.is_enabled():
-            return []
-
-        try:
-            fund = await Database.fetch_one(
-                "SELECT id FROM funds WHERE fund_code = $1",
-                code,
-            )
-            if not fund:
-                return []
-
-            rows = await Database.fetch_all(
-                """
-                SELECT fund_id, report_date, scale, share, nav, fetched_at
-                FROM fund_scales
-                WHERE fund_id = $1
-                ORDER BY report_date DESC
-                LIMIT $2
-                """,
-                fund["id"],
-                limit,
-            )
-            return [
-                FundScale(
-                    fund_code=code,
-                    report_date=row["report_date"],
-                    scale=row["scale"],
-                    share=row["share"],
-                    nav=row["nav"],
-                    fetched_at=row["fetched_at"],
-                )
-                for row in rows
-            ]
-        except Exception as e:
-            logger.error(f"Failed to get scale history for {code}: {e}")
-            return []
-
-    def _row_to_model(self, row: dict) -> Fund:
-        extra_raw = row.get("extra")
-        if isinstance(extra_raw, str):
-            extra = json.loads(extra_raw) if extra_raw else {}
-        else:
-            extra = extra_raw or {}
-
-        invest_type_raw = row.get("invest_type")
-        invest_type = InvestType(invest_type_raw) if invest_type_raw else None
-
-        return Fund(
-            code=row["fund_code"],
-            name=row["fund_name"],
-            name_short=row.get("fund_name_short"),
-            fund_type=FundType(row["fund_type"]),
-            market=Market(row["market"]),
-            invest_type=invest_type,
-            management_fee=float(row["management_fee"]) if row.get("management_fee") else None,
-            custody_fee=float(row["custody_fee"]) if row.get("custody_fee") else None,
-            fund_company=row.get("fund_company"),
-            tracking_index=row.get("tracking_index"),
-            inception_date=row.get("inception_date"),
-            listing_date=row.get("listing_date"),
-            is_active=row.get("is_active", True),
-            extra=extra,
-        )
-
-
-fund_store = FundStore()

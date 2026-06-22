@@ -70,7 +70,7 @@ class TestSupply:
         balance_data = {"total_demand": 1000.0, "total_supply": 900.0}
         mock_container.gold_supply_demand_service.fetch_global_supply_demand.return_value = balance_data
 
-        await _supply()
+        await _supply(update=False)
 
         mock_container.gold_supply_demand_service.fetch_global_supply_demand.assert_called_once()
         mock_presenter.print_gold_supply_balance.assert_called_once_with(balance_data)
@@ -78,7 +78,7 @@ class TestSupply:
     async def test_supply_no_data(self, mock_container, mock_presenter):
         mock_container.gold_supply_demand_service.fetch_global_supply_demand.return_value = None
 
-        await _supply()
+        await _supply(update=False)
 
         mock_presenter.print_warning.assert_called_once()
         assert "无法获取黄金供需数据" in mock_presenter.print_warning.call_args[0][0]

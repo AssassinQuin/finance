@@ -10,11 +10,10 @@ from typing import Any
 from dateutil.relativedelta import relativedelta
 
 from ..core.cache_strategy import CacheStrategyBase
-from ..core.database import Database
 from ..core.interfaces.cache import CacheABC
 from ..core.models.asset import AssetType
 from ..core.models.gold import GoldReserve
-from ..core.stores.gold import gold_reserve_store
+from ..core.stores.gold import GoldReserveStore
 from ..utils.logger import get_logger
 from ..utils.time_util import MONTH_FORMAT, utcnow
 from .scrapers.akshare_scraper import AkShareScraper
@@ -38,12 +37,14 @@ class GoldReserveService:
 
     def __init__(
         self,
+        gold_reserve_store: GoldReserveStore,
         imf_scraper: IMFScraper,
         cache: CacheABC,
         cache_strategy: CacheStrategyBase,
         akshare_scraper: AkShareScraper | None = None,
         ria_scraper: RIAScraper | None = None,
     ):
+        self._gold_reserve_store = gold_reserve_store
         self._imf_scraper = imf_scraper
         self._cache = cache
         self._cache_strategy = cache_strategy
@@ -91,9 +92,9 @@ class GoldReserveService:
         - CHN: PBOC (AkShare) primary, IMF backup.
         - Other countries: IMF.
         """
-        if Database.is_enabled():
+        if self._gold_reserve_store.is_enabled:
             try:
-                results = await gold_reserve_store.get_latest_with_stats(
+                results = await self._gold_reserve_store.get_latest_with_stats(
                     min_date=(date.today() + relativedelta(months=-6)).replace(day=1)
                 )
                 if results:
@@ -170,13 +171,13 @@ class GoldReserveService:
 
     async def _check_and_update_stale_data(self, country_codes=None):
         """Check for stale data and trigger update for outdated countries."""
-        if not Database.is_enabled():
+        if not self._gold_reserve_store.is_enabled:
             return
 
         try:
             target_date = date.today().replace(day=1) - relativedelta(months=1)
 
-            latest_dates = await gold_reserve_store.get_all_latest_dates()
+            latest_dates = await self._gold_reserve_store.get_all_latest_dates()
             if not latest_dates:
                 # No data at all, do full refresh
                 await self.save_to_database(years=1)
@@ -280,7 +281,7 @@ class GoldReserveService:
                             )
 
                     if reserves:
-                        saved = await gold_reserve_store.save_batch(reserves)
+                        saved = await self._gold_reserve_store.save_batch(reserves)
                         total_saved += saved
                         logger.info("Saved %d IMF gold reserve records", saved)
             except Exception as e:
@@ -313,7 +314,7 @@ class GoldReserveService:
                 cutoff = date.today() - relativedelta(years=years)
                 reserves = [r for r in reserves if r.report_date >= cutoff]
 
-            saved = await gold_reserve_store.save_batch(reserves)
+            saved = await self._gold_reserve_store.save_batch(reserves)
             logger.info("Saved %d PBOC China gold reserve records", saved)
             return saved
         except Exception as e:
@@ -338,7 +339,7 @@ class GoldReserveService:
                 logger.warning("RIA Novosti returned no Russia data")
                 return 0
 
-            saved = await gold_reserve_store.save_batch([reserve])
+            saved = await self._gold_reserve_store.save_batch([reserve])
             logger.info("Saved %d RIA Russia gold reserve record", saved)
             return saved
         except Exception as e:
@@ -355,12 +356,12 @@ class GoldReserveService:
         Returns:
             List of dicts with date and amount.
         """
-        if Database.is_enabled():
+        if self._gold_reserve_store.is_enabled:
             try:
                 end_date = utcnow().date()
                 start_date = end_date - relativedelta(months=months)
                 days = max(1, (end_date - start_date).days)
-                records = await gold_reserve_store.get_country_history(country_code, days)
+                records = await self._gold_reserve_store.get_country_history(country_code, days)
                 if records:
                     return [
                         {
@@ -414,10 +415,10 @@ class GoldReserveService:
         Returns:
             Dict mapping country names to lists of {date, amount} dicts.
         """
-        if not Database.is_enabled():
+        if not self._gold_reserve_store.is_enabled:
             return {}
 
-        return await gold_reserve_store.get_top_countries_history(top_n, months)
+        return await self._gold_reserve_store.get_top_countries_history(top_n, months)
 
     def get_supported_countries(self) -> dict[str, str]:
         """Return dict of supported country codes to names.
