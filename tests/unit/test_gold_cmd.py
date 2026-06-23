@@ -32,28 +32,27 @@ def mock_presenter():
 class TestReserves:
     async def test_reserves_with_data(self, mock_container, mock_presenter):
         reserves_data = [{"code": "USA", "country": "United States", "amount": 8133.5}]
-        balance_data = {"total_demand": 1000.0, "total_supply": 900.0}
         mock_container.gold_reserve_service.fetch_all_with_auto_update.return_value = reserves_data
-        mock_container.gold_supply_demand_service.fetch_global_supply_demand.return_value = balance_data
 
         await _reserves(update=False)
 
         mock_container.gold_reserve_service.fetch_all_with_auto_update.assert_called_once_with(force=False)
-        mock_container.gold_supply_demand_service.fetch_global_supply_demand.assert_called_once()
+        # 默认行为不再附带查询 supply（职责分离）
+        mock_container.gold_supply_demand_service.fetch_global_supply_demand.assert_not_called()
         mock_presenter.print_gold_report.assert_called_once()
         report_arg = mock_presenter.print_gold_report.call_args[0][0]
         assert report_arg["reserves"] == reserves_data
-        assert report_arg["balance"] == balance_data
+        assert report_arg["balance"] is None
 
     async def test_reserves_force_update(self, mock_container, mock_presenter):
         mock_container.gold_reserve_service.fetch_all_with_auto_update.return_value = [
             {"code": "USA", "country": "United States", "amount": 8133.5}
         ]
-        mock_container.gold_supply_demand_service.fetch_global_supply_demand.return_value = None
 
         await _reserves(update=True)
 
         mock_container.gold_reserve_service.fetch_all_with_auto_update.assert_called_once_with(force=True)
+        mock_container.gold_supply_demand_service.fetch_global_supply_demand.assert_not_called()
 
     async def test_reserves_no_data(self, mock_container, mock_presenter):
         mock_container.gold_reserve_service.fetch_all_with_auto_update.return_value = []

@@ -2,29 +2,29 @@
 
 ## Project Overview
 
-FCLI is a command-line financial data tool built with Python, async/await patterns, and PostgreSQL with flat table architecture (V3).
+FCLI is a command-line financial data tool built with Python, async/await patterns, and PostgreSQL with flat table architecture (V4).
+
+**Infrastructure**: Database (PostgreSQL, auto-lazy-init) | FileCache | FileStorage | HttpClient | Interfaces
 
 **Version**: v0.2.0
 
 ## Architecture
 
-### Database Schema (V3)
+### Database Schema (V4)
 
 Simple flat tables — no JOINs, no dimension tables, no star schema.
 
 **Data Tables:**
 
-| Table                  | Description                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------- |
-| `gold_reserves`      | Central bank gold reserves (country_code, country_name, gold_tonnes, report_date) |
-| `gpr_history`        | Geopolitical risk index (country_code, report_date, gpr_index)                    |
-| `quotes`             | Asset price quotes (code, name, price, change_percent, quote_time)                |
-| `fx_rates`           | Foreign exchange rates (base_currency, quote_currency, rate, rate_time)           |
-| `gold_supply_demand` | Gold supply/demand quarterly data (year, quarter, all metrics)                    |
-| `funds`              | Fund metadata (fund_code, fund_name)                                              |
-| `fund_scales`        | Fund scale history (fund_id, scale, scale_date)                                   |
-| `watchlist_assets`   | User watchlist (code, added_at)                                                   |
-| `cache_entries`      | UNLOGGED cache table                                                              |
+| Table                  | Description                                                               |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `gold_reserves`      | Central bank gold reserves (country_code, gold_tonnes, report_date)       |
+| `gpr_history`        | Geopolitical risk index (country_code, report_date, gpr_index)            |
+| `fx_rates`           | Foreign exchange rates (base_currency, quote_currency, rate, fetched_at)  |
+| `gold_supply_demand` | Gold supply/demand quarterly data (year, quarter, all metrics)            |
+| `funds`              | Fund metadata (fund_code, fund_name, fund_type, extra JSONB)              |
+
+User watchlist 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
 
 ### SQL Queries
 
@@ -35,14 +35,9 @@ All queries are simple single-table SELECTs:
 SELECT * FROM gold_reserves
 ORDER BY report_date DESC, gold_tonnes DESC;
 
--- Get quotes by code
-SELECT * FROM quotes WHERE code = $1
-ORDER BY quote_time DESC LIMIT 1;
-
 -- Get exchange rate
 SELECT * FROM fx_rates
-WHERE base_currency = $1 AND quote_currency = $2
-ORDER BY rate_time DESC LIMIT 1;
+WHERE base_currency = $1 AND quote_currency = $2;
 ```
 
 ### Datetime Handling
@@ -92,35 +87,30 @@ python run.py fx -h
 ### Watchlist Commands
 
 ```bash
-# Query watchlist quotes (default)
-python run.py watchlist
-python run.py watchlist -h
-
-# Add multiple assets (space-separated)
-python run.py watchlist add 600519
-python run.py watchlist add 600519 000858 AAPL
-
-# Remove multiple assets (space-separated)
-python run.py watchlist rm 600519
-python run.py watchlist rm 600519 000858 AAPL
-
-# List all watchlist assets
+# Default = ls (列出代码，与根命令查行情分离)
+python run.py watchlist            # = ls
 python run.py watchlist ls
 
-# Clear watchlist (not implemented)
+# Add/remove multiple assets (space-separated)
+python run.py watchlist add 600519 000858 AAPL
+python run.py watchlist rm 600519 000858
+
+# Clear
 python run.py watchlist clear
 ```
 
 ### Gold Commands
 
 ```bash
-# Gold reserves (default)
+# Default = reserves (不再附带查 supply)
 python run.py gold
-python run.py gold -u           # Force update
-python run.py gold -h           # Show help
+python run.py gold -u              # Force update
 
-# Gold supply/demand
+# Supply/demand
 python run.py gold supply
+
+# History trend (新增)
+python run.py gold history CHN -m 60
 ```
 
 **Available Gold Reserves Sources:**
@@ -130,36 +120,38 @@ python run.py gold supply
 ### GPR Commands
 
 ```bash
-# GPR index (default)
-python run.py gpr
-python run.py gpr -u              # Force update
-python run.py gpr --no-chart      # No chart display
-python run.py gpr -h              # Show help
+# Default = index (只显示分析报告，不画图)
+python run.py gpr                  # 全球 GPR
+python run.py gpr CHN              # 位置参数（替代 -c CHN）
+python run.py gpr -t GPRT
+python run.py gpr -u -f            # 全量更新
 
-# GPR history
-python run.py gpr history -m 60   # 60 months
+# History trend chart
+python run.py gpr history -m 60
+
+# Multi-country compare (空格分隔，不再逗号)
+python run.py gpr compare CHN USA RUS
 ```
 
 **GPR Service** provides multi-country comparison and risk analysis:
 
 ```python
-from fcli.services.gpr_service import GPRService
+from fcli.core.container import container
 
-service = GPRService()
-analysis = await service.get_gpr_analysis(country_code="WLD")
-comparison = await service.get_multi_country_comparison(["WLD", "CHN", "RUS"])
+analysis = await container.gpr_service.get_gpr_analysis(country_code="WLD")
+comparison = await container.gpr_service.get_multi_country_comparison(["WLD", "CHN", "RUS"])
 ```
 
 ### FX Commands
 
 ```bash
-# USD rates (default)
+# Default = rate USD (USD 对所有主要货币)
 python run.py fx
-python run.py fx -h              # Show help
+python run.py fx USD CNY           # 单汇率
+python run.py fx EUR               # EUR 对所有
 
-# Specific rate
-python run.py fx USD CNY         # USD/CNY rate
-python run.py fx EUR             # EUR rates
+# Explicit list
+python run.py fx list EUR
 ```
 
 **Available Forex Sources:**
@@ -169,6 +161,9 @@ python run.py fx EUR             # EUR rates
 ### Market Commands
 
 ```bash
+# Default = 5 只热门指数基金 (沪深300/创业板/纳指/标普/黄金 ETF)
+python run.py market
+
 # Fund search
 python run.py market search 沪深 300
 python run.py market search 510300 -t ETF
@@ -184,33 +179,38 @@ python run.py market update -t ETF -f
 
 ### Watchlist Service
 
-The `WatchlistService` supports batch operations:
+The `WatchlistService` supports batch operations（通过 container 获取，不再有模块级单例）：
 
 ```python
-from fcli.services.watchlist_service import watchlist_service
+from fcli.core.container import container
 
-# Add multiple assets
-count = await watchlist_service.add_assets(["600519", "000858", "AAPL"])
+# Add multiple assets (0 开头歧义代码会自动调用基金接口探针验证类型)
+count = await container.watchlist_service.add_assets(["600519", "000858", "AAPL"])
 
 # Remove multiple assets
-count = await watchlist_service.remove_assets(["600519", "000858"])
+count = await container.watchlist_service.remove_assets(["600519", "000858"])
 
 # List all assets
-assets = await watchlist_service.list_assets()
+assets = await container.watchlist_service.list_assets()
 ```
 
 ## Database Operations
 
 ```python
-# CORRECT: Use Database.session() context manager
+# CORRECT: command 层用 container.session() 上下文管理器
 async def command_handler():
-    async with Database.session(config):
-        # Use Store classes or Database class methods
-        data = await Database.fetch_all("SELECT * FROM gold_reserves")
+    async with container.session():
+        # 通过 container 访问 service；service 内部通过注入的 store 访问 DB
+        data = await container.gold_reserve_service.fetch_all_with_auto_update()
 
-# CORRECT: Auto-lazy-init (no explicit init needed)
+# CORRECT: 直接走 store（用于 script 或测试）
 async def simple_query():
-    rows = await Database.fetch_all("SELECT * FROM gold_reserves")
+    store = GoldReserveStore()
+    rows = await store._fetch_all("SELECT * FROM gold_reserves")
+
+# INCORRECT: service 层直接调 Database
+async def service_method():
+    row = await Database.fetch_one(...)  # 不要这样，通过 store
 
 # INCORRECT: Creating Database instances
 db = Database()  # Never do this
@@ -220,20 +220,18 @@ db = Database()  # Never do this
 
 All Store classes follow the same pattern:
 
-- Use `Database.fetch_all()`, `Database.fetch_one()`, `Database.execute()`, `Database.execute_many()`
-- No instance state (class methods only)
-- Check `Database.is_enabled()` before database operations
+- 继承 `BaseStore[T]`，由 container 在 `xxx_service` property 里实例化并注入到 service 构造函数
+- 通过 `_fetch_one` / `_fetch_all` / `_execute` / `_execute_many` 调用 `Database.*`（这些 helper 会先检查 `is_enabled` 并在 DB 不可用时记录 warning）
+- service 层不再直接调用 `Database.*`；查询 `DB 是否可用` 用 `store.is_enabled`
 - Single-table queries (no JOINs)
 
 **Available Stores:**
 
 - `GoldReserveStore` - Flat table `gold_reserves`
 - `GPRHistoryStore` - Flat table `gpr_history`
-- `QuoteStore` - Flat table `quotes`
 - `ExchangeRateStore` - Flat table `fx_rates`
 - `GoldSupplyDemandStore` - Flat table `gold_supply_demand`
-- `FundStore` - Flat tables `funds` + `fund_scales`
-- `WatchlistAssetStore` - Flat table `watchlist_assets`
+- `FundStore` - Flat table `funds`
 
 ## DI Container
 
@@ -246,12 +244,13 @@ from fcli.core.container import container
 service = container.quote_service
 service = container.gold_reserve_service
 
-# In command handlers, use with Database.session()
-async with Database.session(config):
-    result = await container.quote_service.get_quotes(codes)
+# In command handlers, use container.session()
+async with container.session():
+    result = await container.quote_service.fetch_all(assets)
 ```
 
 - All services are lazy-initialized on first access
+- Store 实例在 service property 里 `Store()` 构造并注入（不再有模块级单例）
 - Services can be replaced for testing
 - Module-level singleton: `container = Container()`
 
@@ -265,13 +264,39 @@ async with Database.session(config):
 - Created flat tables: gold_reserves, gpr_history, quotes, fx_rates, gold_supply_demand
 - Data migrated via INSERT...SELECT from V2 star schema
 - All Stores rewritten: no JOINs, no get_or_create, batch writes via execute_many()
-- Migration script: `fcli/scripts/migrate_v3.py`
+- Migration script: `fcli/scripts/archive/migrate_v3.py` (已归档)
 
-### V1 → V2 → V3 History
+### V3 → V4 Migration
+
+- Dropped 3 unused tables: `quotes`, `fund_scales`, `cache_entries`
+- Deleted `QuoteStore` entirely (quotes never read from DB)
+- Simplified cache: removed `PostgresCache` + `HybridCache`, kept `FileCache`
+- Simplified storage: removed `PostgresStorage` + `HybridStorage`, kept `FileStorage`
+- All stores extend `BaseStore[T]` generic base class
+- watchlist_assets: `code` as PK, `extra` changed to JSONB
+- funds: moved `fund_name_short`, `tracking_index`, `inception_date`, `listing_date` to `extra` JSONB
+- Migration scripts: `data/migrations/20260501_01_phase2_table_simplify.sql`
+
+### V4 → Current (2026-06 重构)
+
+- 删除 `watchlist_assets` 表（死代码：写了 CRUD 但 service/command 从未接通），watchlist 统一走 JSON (`~/.fcli/watchlist.json`)
+- 删除 `WatchlistAssetStore`、`WatchlistAssetDB`、模块底部 5 个 store 单例（fund/gold/gpr/gold_supply_demand/exchange_rate）
+- Store 层改为 container 注入：`Container.xxx_service` property 内 `Store()` 实例化并传给 service 构造函数
+- service 层不再直接调 `Database.*`：`Database.is_enabled()` → `store.is_enabled`，`Database.fetch_one(...)` → 新增 store 方法（如 `FundStore.get_last_update_time()`）
+- `BaseStore` 新增 `is_enabled` property；`_fetch_*` / `_execute*` 在 DB 不可用时记录 warning（R12 显性化）
+- `DataSourceABC.is_available()` 删除（接口 + 5 实现，全仓库零调用）
+- `AkShareScraper` sync 阻塞 → `asyncio.to_thread`；`GPRScraper._download_excel` 改用 `HttpClient.get_binary(timeout=120)`
+- 归档 `scripts/migrate_v3.py` → `scripts/archive/migrate_v3.py`
+- 修复 10 个失败测试（pytest-asyncio session loop scope + SQL `make_interval` + 接口对齐）
+- 新增 `code_mapper` 单测（48 cases）和 `watchlist_service` 基金探针测试（8 cases）
+
+### V1 → V2 → V3 → V4 → Current History
 
 - V1: Simple tables (gold_reserves, gpr_history)
 - V2: Star schema (dim*\* + fact*\*) — over-engineered for a CLI tool
 - V3: Flat tables — simple, no JOINs, same PG benefits
+- V4: Simplified flat tables — dropped unused tables, simplified cache/storage
+- Current: Store 层 DI 化 + watchlist 走 JSON（5 表）+ 异常治理
 
 ## Testing
 
@@ -298,15 +323,14 @@ fcli/
 │   ├── gpr.py           # GPR commands (index/history)
 │   └── fx.py            # FX commands (rate)
 ├── core/
-│   ├── cache.py         # Hybrid cache (PG UNLOGGED + File)
+│   ├── cache.py         # FileCache (file-based cache)
 │   ├── cache_strategy.py # AssetType-based cache strategy
 │   ├── config.py        # Settings + config singleton
-│   ├── container.py     # DI container (lazy singletons)
+│   ├── container.py     # DI container (lazy singletons + Store injection)
 │   ├── database.py      # PostgreSQL pool (auto-lazy-init)
 │   ├── exceptions.py    # Custom exceptions
-│   ├── factories.py     # Factory functions
 │   ├── code_mapper.py   # Unified code mapping (code↔api_code/secid conversions)
-│   ├── storage.py       # HybridStorage (JSON local)
+│   ├── storage.py       # FileStorage (JSON local)
 │   ├── interfaces/      # Interface definitions (Protocol + ABC)
 │   │   ├── cache.py     # CacheABC
 │   │   ├── database.py  # DatabaseABC
@@ -315,20 +339,18 @@ fcli/
 │   │   └── storage.py   # StorageABC
 │   ├── models/          # Pydantic v2 models
 │   │   ├── asset.py     # Asset, AssetType, Market
-│   │   ├── base.py      # ScraperResult
-│   │   ├── fund.py      # Fund, FundDetail, FundType
+│   │   ├── base.py      # ScraperResult[T]
+│   │   ├── fund.py      # Fund, FundType
 │   │   ├── gold.py      # GoldReserve
 │   │   ├── gold_supply_demand.py
-│   │   ├── gpr.py       # GprRecord
-│   │   └── log.py       # LogEntry
+│   │   └── gpr.py       # GprRecord
 │   └── stores/          # Data access layer (flat tables)
+│       ├── base.py            # BaseStore[T] 基类（封装 _fetch/_execute + is_enabled）
 │       ├── gold.py            # GoldReserveStore
 │       ├── gpr.py             # GPRHistoryStore
-│       ├── quote.py           # QuoteStore
 │       ├── exchange_rate.py   # ExchangeRateStore
 │       ├── gold_supply_demand.py # GoldSupplyDemandStore
-│       ├── fund.py            # FundStore
-│       └── watchlist.py       # WatchlistAssetStore
+│       └── fund.py            # FundStore
 ├── services/
 │   ├── quote_service.py       # Quote service
 │   ├── gold_reserve_service.py
@@ -343,13 +365,13 @@ fcli/
 │       ├── fund_scraper.py    # Fund data (Akshare)
 │       ├── fund_quote_source.py # Fund quote source
 │       ├── sina_quote_source.py # Sina quote source
-+ │       ├── eastmoney_quote_source.py # Eastmoney quote source
+│       ├── eastmoney_quote_source.py # Eastmoney quote source
 │       ├── gpr_scraper.py     # GPR data
 │       ├── imf_scraper.py     # IMF data
 │       ├── wgc_scraper.py     # WGC gold reserves
-+ │       ├── ria_scraper.py     # RIA (Russian Central Bank) gold reserves
-+ │       ├── exchangerate_source.py # ExchangeRate API forex source
-+ │       ├── frankfurter_source.py # Frankfurter API forex source
+│       ├── ria_scraper.py     # RIA (Russian Central Bank) gold reserves
+│       ├── exchangerate_source.py # ExchangeRate API forex source
+│       ├── frankfurter_source.py # Frankfurter API forex source
 │       └── safe_scraper.py    # Safe scraper wrapper
 ├── infra/
 │   └── http_client.py   # HTTP client wrapper (aiohttp)
@@ -358,7 +380,8 @@ fcli/
 │   ├── logger.py        # Logging
 │   └── time_util.py     # Time utilities
 └── scripts/
-    ├── migrate_v3.py    # V3 migration (V2→V3 flatten)
+    ├── archive/
+    │   └── migrate_v3.py    # V3 迁移脚本（归档，V2→V3 flatten）
     ├── import_wgc_data.py
     └── save_gold_reserves.py
 ```
@@ -380,7 +403,6 @@ fcli/
 
 ## Performance Optimization
 
-- [ ] UNLOGGED tables for cache (`cache_entries`)
 - [ ] Proper indexes on flat tables
 - [ ] Connection pooling via asyncpg
 - [ ] `execute_many()` for batch writes

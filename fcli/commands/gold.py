@@ -39,16 +39,40 @@ async def _reserves(update: bool) -> None:
             ConsolePresenter.print_warning("无法获取黄金储备数据")
             return
 
-        with ConsolePresenter.status("获取供需数据..."):
-            balance = await container.gold_supply_demand_service.fetch_global_supply_demand()
-
         ConsolePresenter.print_gold_report(
             {
                 "reserves": reserves,
-                "balance": balance,
+                "balance": None,
                 "last_update": datetime.now().strftime(DATETIME_FORMAT),
             }
         )
+
+
+@app.command()
+def history(
+    country: Annotated[str, typer.Argument(help="国家代码 (如 USA, CHN, WLD)")] = "USA",
+    months: Annotated[int, typer.Option("-m", "--months", help="显示月数")] = 60,
+):
+    """黄金储备历史趋势
+
+    示例:
+        fcli gold history              # 默认 USA 60 月
+        fcli gold history CHN          # 中国
+        fcli gold history CHN -m 120   # 中国 120 月
+    """
+    run_command(_history(country, months), "获取历史数据失败")
+
+
+async def _history(country: str, months: int) -> None:
+    async with container.session():
+        with ConsolePresenter.status(f"获取 {country} 储备历史..."):
+            history_data = await container.gold_reserve_service.get_history(country, months=months)
+
+        if not history_data:
+            ConsolePresenter.print_warning(f"暂无 {country} 历史数据")
+            return
+
+        ConsolePresenter.print_gold_history(country, history_data)
 
 
 @app.command()

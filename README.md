@@ -10,8 +10,8 @@ FCLI 是一个基于 Python 的轻量级命令行金融工具，支持 A股、�
 - **多数据源支持**: Akshare (A股/基金)、东方财富、ExchangeRate API、Frankfurter API、IMF、WGC、RIA (俄罗斯央行)等数据源
 - **统一代码映射**: 通过 `code_mapper` 模块统一处理不同市场的代码转换逻辑
 - **高性能并发**: 基于 `asyncio` 异步抓取，支持并发请求
-- **混合缓存**: PostgreSQL UNLOGGED 表 + 文件缓存降级，支持动态 TTL
-- **灵活存储**: PostgreSQL 可选，无数据库时自动降级到本地 JSON
+- **文件缓存**: FileCache 文件缓存，支持动态 TTL
+- **灵活存储**: PostgreSQL (Docker) + 本地 JSON 文件降级
 - **模块化架构**: 清晰的分层设计，DI 容器模式，易于维护和扩展
 
 ## 快速开始
@@ -31,57 +31,61 @@ python run.py 600519 000001 AAPL
 ### 自选管理 (watchlist)
 
 ```bash
-# 查看帮助
-python run.py watchlist -h
-
-# 添加自选 (支持空格分隔多个代码)
-python run.py watchlist add 600519
-python run.py watchlist add 600519 000858 AAPL
-
-# 列出所有自选
+# 默认 = ls
+python run.py watchlist            # = ls
 python run.py watchlist ls
 
-# 删除自选 (支持空格分隔多个代码)
-python run.py watchlist rm 600519
-python run.py watchlist rm 600519 000858 AAPL
+# 添加/删除（位置参数，空格分隔多个）
+python run.py watchlist add 600519
+python run.py watchlist add 600519 000858 AAPL
+python run.py watchlist rm 600519 000858
+
+# 清空
+python run.py watchlist clear
 ```
 
 ### 黄金数据 (gold)
 
 ```bash
-# 查看帮助
-python run.py gold -h
-
-# 黄金储备 - 全球 Top 20 央行黄金储备 (默认命令)
+# 默认 = reserves（不再附带查 supply）
 python run.py gold
 python run.py gold -u              # 强制更新
 
-# 黄金供需数据
+# 供需数据
 python run.py gold supply
+
+# 储备历史趋势（新增）
+python run.py gold history             # 默认 USA 60 月
+python run.py gold history CHN         # 中国
+python run.py gold history CHN -m 120  # 中国 120 月
 ```
 
 ### 地缘政治风险指数 (gpr)
 
 ```bash
-# 查看帮助
-python run.py gpr -h
+# 默认 = index（只显示分析报告，不画图）
+python run.py gpr                   # 全球 GPR
+python run.py gpr CHN               # 中国（位置参数）
+python run.py gpr -t GPRT           # GPR 威胁指数
+python run.py gpr USA -t GPRA       # 美国 GPR 行为指数
+python run.py gpr -u                # 强制更新
+python run.py gpr -u -f             # 全量更新（含 44 国数据）
 
-# GPR 指数 (默认命令)
-python run.py gpr
-python run.py gpr -u              # 强制更新
-python run.py gpr --no-chart      # 不显示图表
+# 历史趋势图
+python run.py gpr history
+python run.py gpr history CHN -m 60
 
-# GPR 历史趋势
-python run.py gpr history -m 60   # 显示 60 个月
+# 多国对比（空格分隔，不再用逗号）
+python run.py gpr compare CHN USA RUS
 ```
 
 ### 基金市场 (market)
 
 ```bash
-# 查看帮助
-python run.py market -h
+# 默认 = 显示 5 只热门指数基金
+python run.py market
 
-# 搜索基金 (支持关键词、代码)
+# 搜索基金
 python run.py market search 沪深 300
 python run.py market search 510300 -t ETF
 python run.py market search 黄金 -n 5
@@ -97,41 +101,47 @@ python run.py market update -t ETF -f
 ### 汇率查询 (fx)
 
 ```bash
-# 查看帮助
-python run.py fx -h
-
-# 美元兑人民币
-python run.py fx USD CNY
-
-# 美元兑所有主要货币
-python run.py fx USD
-
-# 默认查询美元
+# 默认 = USD 对所有主要货币
 python run.py fx
+python run.py fx USD CNY            # USD/CNY 单汇率
+python run.py fx EUR                # EUR 对所有主要货币
+
+# 显式 list（等价于 fcli fx）
+python run.py fx list
+python run.py fx list EUR
 ```
 
 ## 命令层级
 
 ```
-fcli
-├── watchlist          # 自选股管理
-│   ├── (默认)         # 查询行情
-│   ├── add [codes...] # 添加多个自选
-│   ├── rm [codes...]  # 删除多个自选
-│   ├── ls             # 列出自选
-│   └── clear          # 清空自选 (未实现)
-├── market            # 基金市场
-│   ├── search        # 搜索基金
-│   ├── detail        # 基金详情
-│   └── update        # 更新数据
-├── gold              # 黄金数据
-│   ├── (默认)        # 黄金储备
-│   └── supply        # 供需数据
-├── gpr               # 地缘政治风险
-│   ├── (默认)        # GPR 指数
-│   └── history       # 历史趋势
-└── fx [base] [quote] # 汇率查询 (默认 USD)
+fcli                              # 默认 = 查询自选行情
+├── watchlist                     # 自选股管理 (默认 = ls)
+│   ├── ls                        # 列出自选
+│   ├── add <codes...>            # 添加多个自选
+│   ├── rm <codes...>             # 删除多个自选
+│   └── clear                     # 清空自选
+├── market                        # 基金市场 (默认 = 热门基金)
+│   ├── search <query>            # 搜索基金
+│   ├── detail <code>             # 基金详情
+│   └── update                    # 更新数据
+├── gold                          # 黄金数据 (默认 = reserves)
+│   ├── reserves [-u]             # 央行储备
+│   ├── supply [-u]               # 供需数据
+│   └── history [country] [-m N]  # 储备历史趋势
+├── gpr                           # 地缘政治风险 (默认 = index，不画图)
+│   ├── index [country] [-t T]    # 当前分析
+│   ├── history [country] [-m N]  # 历史趋势图
+│   └── compare <countries...>    # 多国对比 (空格分隔)
+└── fx                            # 汇率 (默认 = rate USD)
+    ├── rate [base] [quote]       # 单汇率或 base 对所有
+    └── list [base]               # base 对所有主要货币
 ```
+
+**统一规则**：
+- 位置参数 = 实体标识（code/country/base）
+- Option = 修饰符（`-u`/`-t`/`-m`/`-c`），全部 `--kebab-case`
+- 多值用空格分隔（不逗号）
+- `-u` 统一表示"强制更新"
 
 ## 项目架构
 
@@ -174,15 +184,16 @@ fcli
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Data Access Layer (fcli/core/stores/)                                  │
-│  QuoteStore | GoldReserveStore | ExchangeRateStore | FundStore |        │
-│  GPRHistoryStore | GoldSupplyDemandStore | WatchlistAssetStore          │
+│  BaseStore[T] → GoldReserveStore | ExchangeRateStore | FundStore |      │
+│                GPRHistoryStore | GoldSupplyDemandStore                  │
+│  (Store 实例由 Container 注入到 Service 构造函数，无模块级单例)         │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Infrastructure (fcli/core/ + fcli/infra/)                              │
-│  Database (PostgreSQL, auto-lazy-init) | HybridCache (PG+File) |       │
-│  HybridStorage | HttpClient | Interfaces (Protocol + ABC)              │
+│  Database (PostgreSQL, auto-lazy-init) | FileCache | FileStorage |    │
+│  HttpClient | Interfaces (Protocol + ABC)                              │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -198,15 +209,14 @@ fcli/
 │   ├── gpr.py           # GPR 命令 (index/history)
 │   └── fx.py            # 汇率命令 (rate)
 ├── core/
-│   ├── cache.py         # 混合缓存 (PostgreSQL UNLOGGED + File)
+│   ├── cache.py         # 文件缓存 (FileCache)
 │   ├── cache_strategy.py # 基于 AssetType 的缓存策略
 │   ├── config.py        # 配置管理 (Settings + config 单例)
-│   ├── container.py     # DI 容器 (懒加载单例，依赖注入)
+│   ├── container.py     # DI 容器 (懒加载单例，依赖注入 + Store 注入)
 │   ├── database.py      # PostgreSQL 连接池 (auto-lazy-init)
 │   ├── exceptions.py    # 自定义异常
-│   ├── factories.py     # 工厂函数
 │   ├── code_mapper.py   # 统一代码映射 (统一处理 code↔api_code/secid 转换)
-│   ├── storage.py       # JSON 本地存储 (HybridStorage)
+│   ├── storage.py       # JSON 本地存储 (FileStorage)
 │   ├── interfaces/      # 接口定义 (Protocol + ABC)
 │   │   ├── cache.py     # CacheABC
 │   │   ├── database.py  # DatabaseABC
@@ -216,19 +226,17 @@ fcli/
 │   ├── models/          # Pydantic v2 领域模型
 │   │   ├── asset.py     # Asset, AssetType, Market
 │   │   ├── base.py      # ScraperResult
-│   │   ├── fund.py      # Fund, FundDetail, FundType
+│   │   ├── fund.py      # Fund, FundType
 │   │   ├── gold.py      # GoldReserve
 │   │   ├── gold_supply_demand.py
-│   │   ├── gpr.py       # GprRecord
-│   │   └── log.py       # LogEntry
+│   │   └── gpr.py       # GprRecord
 │   └── stores/          # 数据访问层 (单表查询，无 JOIN)
+│       ├── base.py            # BaseStore[T] 基类 (封装 _fetch / _execute + is_enabled)
 │       ├── gold.py            # GoldReserveStore
 │       ├── gpr.py             # GPRHistoryStore
-│       ├── quote.py           # QuoteStore
 │       ├── exchange_rate.py   # ExchangeRateStore
 │       ├── gold_supply_demand.py
-│       ├── fund.py            # FundStore
-│       └── watchlist.py       # WatchlistAssetStore
+│       └── fund.py            # FundStore
 ├── services/
 │   ├── quote_service.py       # 行情服务
 │   ├── gold_reserve_service.py
@@ -258,7 +266,8 @@ fcli/
 │   ├── logger.py        # 日志工具
 │   └── time_util.py     # 时间工具
 └── scripts/
-    ├── migrate_v3.py    # V3 迁移 (V2→V3 扁平化)
+    ├── archive/
+    │   └── migrate_v3.py    # V3 迁移 (V2→V3 扁平化，已归档)
     ├── import_wgc_data.py
     └── save_gold_reserves.py
 ```
@@ -274,42 +283,33 @@ cp .env.example .env
 
 ```bash
 # 数据库配置 (可选)
-FCLI_DB_HOST=127.0.0.1
-FCLI_DB_PORT=5432
-FCLI_DB_USER=postgres
-FCLI_DB_PASSWORD=your_password
-FCLI_DB_DATABASE=fcli
-```
-
-### 缓存 TTL 配置 (config.toml)
-
-```toml
-[cache]
-default_ttl = 300        # 默认缓存 5 分钟
-quote_ttl = 60           # 行情缓存 1 分钟
-gold_ttl = 3600          # 黄金数据缓存 1 小时
-forex_ttl = 300          # 汇率缓存 5 分钟
+FCLI__DB__HOST=127.0.0.1
+FCLI__DB__PORT=5432
+FCLI__DB__USER=postgres
+FCLI__DB__PASSWORD=your_password
+FCLI__DB__DATABASE=fcli
 ```
 
 ### 数据库初始化
 
 ```bash
 python -m fcli.scripts.migrate migrate
+
+# 或使用 Docker 启动 PostgreSQL
+cd /Users/ganjie/skills/dockerfile/postgres && docker compose up -d
 ```
 
-## 数据库表结构 (V3)
+## 数据库表结构 (V4)
 
-| 表名                 | 说明                                                    |
-| -------------------- | ------------------------------------------------------- |
-| `gold_reserves`      | 央行黄金储备 (country_code, gold_tonnes, report_date)   |
-| `gpr_history`        | 地缘政治风险指数 (country_code, gpr_index, report_date) |
-| `quotes`             | 资产行情 (code, price, change_percent, quote_time)      |
-| `fx_rates`           | 汇率 (base_currency, quote_currency, rate)              |
-| `gold_supply_demand` | 黄金供需 (year, quarter, 供需指标)                      |
-| `funds`              | 基金元数据 (fund_code, fund_name)                       |
-| `fund_scales`        | 基金规模历史                                            |
-| `watchlist_assets`   | 自选股                                                  |
-| `cache_entries`      | UNLOGGED 缓存表                                         |
+| 表名                 | 说明                                                                  |
+| -------------------- | --------------------------------------------------------------------- |
+| `gold_reserves`      | 央行黄金储备 (country_code, gold_tonnes, report_date)                 |
+| `gpr_history`        | 地缘政治风险指数 (country_code, gpr_index, report_date)               |
+| `fx_rates`           | 汇率 (base_currency, quote_currency, rate, fetched_at)                |
+| `gold_supply_demand` | 黄金供需 (year, quarter, 供需指标)                                    |
+| `funds`              | 基金元数据 (fund_code, fund_name, fund_type, extra JSONB)             |
+
+自选股 (watchlist) 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
 
 ## 技术栈
 
@@ -319,7 +319,7 @@ python -m fcli.scripts.migrate migrate
 | 异步运行时  | asyncio                                        |
 | HTTP 客户端 | aiohttp                                        |
 | 数据库      | PostgreSQL (asyncpg)                           |
-| 缓存        | PostgreSQL UNLOGGED Table + File               |
+| 缓存        | File (FileCache)                               |
 | 数据抓取    | Akshare, BeautifulSoup                         |
 | 数据验证    | Pydantic v2                                    |
 | 代码映射    | 统一 code_mapper 模块                           |

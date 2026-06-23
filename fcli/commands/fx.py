@@ -11,15 +11,16 @@ app = typer.Typer(help="汇率查询", context_settings={"help_option_names": ["
 
 @app.callback(invoke_without_command=True)
 def rate(
-    base: Annotated[str, typer.Argument(help="基准货币")] = "USD",
-    quote: Annotated[str | None, typer.Argument(help="目标货币")] = None,
+    base: Annotated[str, typer.Argument(help="基准货币 (默认 USD)")] = "USD",
+    quote: Annotated[str | None, typer.Argument(help="目标货币，省略则查所有主要货币")] = None,
 ):
-    """汇率查询 (默认命令)
+    """汇率查询 (默认命令 = rate，查单个或全部)
 
     示例:
-        fcli fx              # 查询 USD 汇率
-        fcli fx USD CNY      # 查询 USD/CNY 汇率
-        fcli fx EUR          # 查询 EUR 汇率
+        fcli fx              # USD 对所有主要货币
+        fcli fx USD CNY      # USD/CNY 单汇率
+        fcli fx EUR          # EUR 对所有主要货币
+        fcli fx list         # 等价于 fcli fx（显式 list）
     """
     run_command(_rate(base, quote), "获取汇率失败")
 
@@ -41,3 +42,16 @@ async def _rate(base: str, quote: str | None) -> None:
                 ConsolePresenter.print_exchange_rates(rates_list, base)
             else:
                 ConsolePresenter.print_error(f"无法获取 {base} 汇率")
+
+
+@app.command(name="list")
+def list_rates(
+    base: Annotated[str, typer.Argument(help="基准货币 (默认 USD)")] = "USD",
+):
+    """查询基准货币对所有主要货币的汇率
+
+    示例:
+        fcli fx list           # USD 对所有主要货币
+        fcli fx list EUR       # EUR 对所有主要货币
+    """
+    run_command(_rate(base, None), "获取汇率失败")

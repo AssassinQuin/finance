@@ -31,27 +31,15 @@ def mock_presenter():
 class TestIndex:
     async def test_index_basic(self, mock_container, mock_presenter):
         analysis = {"country": "WLD", "index_type": "GPR", "current": 150.0}
-        history = [{"month": "2026-01", "value": 150.0}]
         mock_container.gpr_service.get_gpr_analysis.return_value = analysis
-        mock_container.gpr_service.get_gpr_history.return_value = history
 
-        await _index(update=False, full=False, chart=True, country="WLD", index_type="GPR")
+        await _index(update=False, full=False, country="WLD", index_type="GPR")
 
         mock_container.gpr_service.get_gpr_analysis.assert_called_once_with(country_code="WLD", index_type="GPR")
         mock_presenter.print_gpr_report.assert_called_once_with(analysis)
-        mock_container.gpr_service.get_gpr_history.assert_called_once_with(
-            months=120, country_code="WLD", index_type="GPR"
-        )
-        mock_presenter.print_gpr_chart.assert_called_once()
-
-    async def test_index_no_chart(self, mock_container, mock_presenter):
-        analysis = {"country": "WLD", "index_type": "GPR", "current": 150.0}
-        mock_container.gpr_service.get_gpr_analysis.return_value = analysis
-
-        await _index(update=False, full=False, chart=False, country="WLD", index_type="GPR")
-
-        mock_presenter.print_gpr_report.assert_called_once_with(analysis)
+        # 默认不再画图（画图交给 gpr history 子命令）
         mock_container.gpr_service.get_gpr_history.assert_not_called()
+        mock_presenter.print_gpr_chart.assert_not_called()
 
     async def test_index_with_update(self, mock_container, mock_presenter):
         mock_container.gpr_service.update_data.return_value = {
@@ -60,7 +48,7 @@ class TestIndex:
         }
         mock_container.gpr_service.get_gpr_analysis.return_value = None
 
-        await _index(update=True, full=False, chart=False, country="WLD", index_type="GPR")
+        await _index(update=True, full=False, country="WLD", index_type="GPR")
 
         mock_container.gpr_service.update_data.assert_called_once_with(full=False)
         mock_presenter.print_success.assert_called_once()
@@ -72,7 +60,7 @@ class TestIndex:
             "error": "Network error",
         }
 
-        await _index(update=True, full=False, chart=False, country="WLD", index_type="GPR")
+        await _index(update=True, full=False, country="WLD", index_type="GPR")
 
         mock_presenter.print_error.assert_called_once()
         assert "Network error" in mock_presenter.print_error.call_args[0][0]
@@ -81,7 +69,7 @@ class TestIndex:
     async def test_index_no_analysis_with_country_hint(self, mock_container, mock_presenter):
         mock_container.gpr_service.get_gpr_analysis.return_value = None
 
-        await _index(update=False, full=False, chart=False, country="CHN", index_type="GPRT")
+        await _index(update=False, full=False, country="CHN", index_type="GPRT")
 
         mock_presenter.print_warning.assert_called_once()
         warning_msg = mock_presenter.print_warning.call_args[0][0]
@@ -90,7 +78,7 @@ class TestIndex:
     async def test_index_no_analysis_default(self, mock_container, mock_presenter):
         mock_container.gpr_service.get_gpr_analysis.return_value = None
 
-        await _index(update=False, full=False, chart=False, country="WLD", index_type="GPR")
+        await _index(update=False, full=False, country="WLD", index_type="GPR")
 
         mock_presenter.print_warning.assert_called_once()
         assert "暂无 GPR 数据" in mock_presenter.print_warning.call_args[0][0]
@@ -103,7 +91,7 @@ class TestIndex:
         analysis = {"country": "WLD", "index_type": "GPR", "current": 150.0}
         mock_container.gpr_service.get_gpr_analysis.return_value = analysis
 
-        await _index(update=True, full=True, chart=False, country="WLD", index_type="GPR")
+        await _index(update=True, full=True, country="WLD", index_type="GPR")
 
         mock_container.gpr_service.update_data.assert_called_once_with(full=True)
 

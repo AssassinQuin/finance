@@ -53,7 +53,7 @@ run.py → CLI (commands/) → Services (services/) → Container (core/containe
 - **Services** (`services/`): Business logic. Each service receives its dependencies (scrapers, cache, stores) via constructor injection.
 - **Scrapers** (`services/scrapers/`): Data source layer. `BaseScraper[T]` generic pattern. `QuoteSourceABC` / `ForexSourceABC` for quote and forex sources. Multiple sources with fallback.
 - **Stores** (`core/stores/`): Data access layer. Single-table queries only (no JOINs). All stores extend `BaseStore[T]` generic base class. PostgreSQL via asyncpg.
-- **Models** (`core/models/`): Pydantic v2 domain models. `Asset`, `AssetType`, `Market`, `GoldReserve`, `GPRHistory`, `Fund`, `WatchlistAssetDB`, etc.
+- **Models** (`core/models/`): Pydantic v2 domain models. `Asset`, `AssetType`, `Market`, `GoldReserve`, `GPRHistory`, `Fund`, etc.
 - **Interfaces** (`core/interfaces/`): Protocol and ABC definitions for cache, database, http, source, storage.
 - **Cache** (`core/cache.py`): `FileCache` — file-based cache with TTL support. Dynamic TTL via `AssetTypeCacheStrategy`.
 - **Storage** (`core/storage.py`): `FileStorage` — file-based JSON storage for watchlist.

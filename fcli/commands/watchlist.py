@@ -10,14 +10,20 @@ app = typer.Typer(help="自选股管理", context_settings={"help_option_names":
 
 
 @app.callback(invoke_without_command=True)
-def query_quotes(ctx: typer.Context):
-    """查询所有自选股行情 (默认命令)
+def default(ctx: typer.Context):
+    """列出所有自选股 (默认命令 = ls)
 
     示例:
-        fcli watchlist
+        fcli watchlist          # = ls
+        fcli                    # 根命令查行情
     """
     if ctx.invoked_subcommand is not None:
         return
+    run_command(_ls(), "获取列表失败")
+
+
+def query_quotes(_ctx: typer.Context) -> None:
+    """查询自选股行情（供根命令 fcli 调用，非 watchlist 默认行为）"""
     run_command(_query(), "获取行情失败")
 
 

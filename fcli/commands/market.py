@@ -11,21 +11,36 @@ from ..utils.presenter import ConsolePresenter
 
 app = typer.Typer(help="基金市场", context_settings={"help_option_names": ["-h", "--help"]})
 
+POPULAR_FUNDS = ["510300", "159915", "513100", "513500", "518880"]
+
 
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context):
-    """基金市场 (默认命令)
+    """基金市场 (默认命令 = 显示热门基金)
 
     示例:
-        fcli market
+        fcli market              # 5 只热门指数基金
+        fcli market search 沪深 300
+        fcli market detail 510300
+        fcli market update
     """
     if ctx.invoked_subcommand is not None:
         return
-    ConsolePresenter.print_info("使用以下子命令操作基金市场:")
-    ConsolePresenter.print_info("  fcli market search <关键词>  搜索基金")
-    ConsolePresenter.print_info("  fcli market detail <代码>    查看基金详情")
-    ConsolePresenter.print_info("  fcli market update           更新基金数据")
-    ConsolePresenter.print_info("使用 -h 查看详细帮助")
+    run_command(_popular(), "获取热门基金失败")
+
+
+async def _popular() -> None:
+    async with container.session():
+        with ConsolePresenter.status("获取热门基金..."):
+            funds: list[Fund] = []
+            for code in POPULAR_FUNDS:
+                fund = await container.fund_service.get_by_code(code)
+                if fund:
+                    funds.append(fund)
+        if not funds:
+            ConsolePresenter.print_warning("暂无基金数据，使用 'fcli market update' 初始化")
+            return
+        ConsolePresenter.print_fund_table(funds)
 
 
 @app.command()
