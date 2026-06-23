@@ -214,7 +214,7 @@ class GoldPresenter(BasePresenter):
                 change_style = "bold red" if diff > 0 else ("bold green" if diff < 0 else "white")
 
             table.add_row(
-                curr["date"],
+                curr["date"].isoformat() if curr["date"] else "-",
                 f"{curr['amount']:.2f}",
                 f"[{change_style}]{change_str}[/{change_style}]",
             )

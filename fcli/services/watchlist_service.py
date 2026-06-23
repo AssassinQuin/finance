@@ -35,17 +35,28 @@ class WatchlistService:
         return added
 
     async def _resolve_type(self, asset: Asset) -> Asset:
-        """对 0 开头歧义代码调用基金探针验证：命中则改判为 FUND 并更新 name。
-        探针不可用或返回空时保持原识别，不阻断 add 流程。"""
+        """基金代码补全：歧义代码（0 开头）探针验证 type；明确基金代码（159xxx 等）
+        name 仍为 code 时探针补全 name。探针不可用或返回空时不阻断 add 流程。"""
         if not self._fund_probe:
             return asset
-        if asset.type != AssetType.STOCK:
-            return asset
-        if not code_mapper.is_fund_ambiguous(asset.code):
-            return asset
+
+        # 歧义代码：既可能是股票也可能是基金，探针验证并改判 type + 补全 name
+        if asset.type == AssetType.STOCK and code_mapper.is_fund_ambiguous(asset.code):
+            return await self._probe_and_resolve(asset, flip_to_fund=True)
+
+        # 明确基金代码：name 仍为 code 时探针补全 name（fundgz 对部分 LOF/ETF 无数据，失败时保留 code）
+        if asset.type == AssetType.FUND and asset.name == asset.code:
+            return await self._probe_and_resolve(asset, flip_to_fund=False)
+
+        return asset
+
+    async def _probe_and_resolve(self, asset: Asset, flip_to_fund: bool) -> Asset:
+        """调用 fund_probe 探针；flip_to_fund=True 时把 STOCK 改判为 FUND。"""
+        probe = self._fund_probe
+        assert probe is not None  # 调用方已检查 fund_probe 可用性
 
         try:
-            quote = await self._fund_probe.fetch_single(asset)
+            quote = await probe.fetch_single(asset)
         except Exception as e:
             logger.warning(f"Fund probe failed for {asset.code}: {e}")
             return asset
@@ -53,7 +64,10 @@ class WatchlistService:
         if quote is None:
             return asset
 
-        return asset.model_copy(update={"type": AssetType.FUND, "name": quote.name})
+        update: dict[str, str | AssetType] = {"name": quote.name}
+        if flip_to_fund:
+            update["type"] = AssetType.FUND
+        return asset.model_copy(update=update)
 
     async def remove_asset(self, code: str) -> bool:
         """Remove asset from watchlist. Returns True if removed."""

@@ -30,7 +30,56 @@ class TestResolveType:
 
         assert result is asset
 
-    async def test_non_stock_type_skips_probe(self):
+    async def test_fund_no_probe_returns_original(self):
+        service = WatchlistService(fund_probe=None)
+        asset = Asset(
+            code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND
+        )
+
+        result = await service._resolve_type(asset)
+
+        assert result is asset
+
+    async def test_fund_with_code_name_probes_for_name(self):
+        quote = Quote(
+            code="159612",
+            name="标普500ETF国泰",
+            price=1.9030,
+            change_percent=0.27,
+            update_time=datetime.now(),
+            market=Market.CN,
+            type=AssetType.FUND,
+        )
+        probe = _probe_returning(quote)
+        service = WatchlistService(fund_probe=probe)
+        asset = Asset(
+            code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND
+        )
+
+        result = await service._resolve_type(asset)
+
+        assert result.type is AssetType.FUND
+        assert result.name == "标普500ETF国泰"
+        probe.fetch_single.assert_awaited_once()
+
+    async def test_fund_with_real_name_skips_probe(self):
+        probe = _probe_returning(None)
+        service = WatchlistService(fund_probe=probe)
+        asset = Asset(
+            code="159612",
+            api_code="sz159612",
+            name="标普500ETF国泰",
+            market=Market.CN,
+            type=AssetType.FUND,
+        )
+
+        result = await service._resolve_type(asset)
+
+        assert result.type is AssetType.FUND
+        assert result.name == "标普500ETF国泰"
+        probe.fetch_single.assert_not_called()
+
+    async def test_fund_probe_none_keeps_code_name(self):
         probe = _probe_returning(None)
         service = WatchlistService(fund_probe=probe)
         asset = Asset(
@@ -40,7 +89,7 @@ class TestResolveType:
         result = await service._resolve_type(asset)
 
         assert result.type is AssetType.FUND
-        probe.fetch_single.assert_not_called()
+        assert result.name == "159001"
 
     async def test_non_ambiguous_stock_skips_probe(self):
         probe = _probe_returning(None)

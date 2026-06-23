@@ -69,16 +69,22 @@ class WGCScraper:
         return []
 
     def _build_report_urls(self) -> list[str]:
+        """构造 WGC Gold Demand Trends 报告 URL 列表（最新在前）。
+
+        WGC 实际 URL 规律：
+        - Q1/Q2/Q3 单独季度报告: gold-demand-trends-q{N}-{year}
+        - Q4 与全年合并报告: gold-demand-trends-full-year-{year}（下一年 1-2 月发布）
+        """
         current_year = utcnow().year
         lookback_years = self._config.datasource.gold.wgc_lookback_years
+        base = "https://www.gold.org/goldhub/research/gold-demand-trends"
         urls: list[str] = []
         for year in range(current_year, current_year - lookback_years, -1):
-            urls.append(f"https://www.gold.org/goldhub/research/gold-demand-trends/gold-demand-trends-full-year-{year}")
-            for quarter in range(4, 0, -1):
-                urls.append(
-                    "https://www.gold.org/goldhub/research/gold-demand-trends/"
-                    f"gold-demand-trends-full-year-and-q{quarter}-{year}"
-                )
+            # 当年 Q3→Q1（Q4 与 Full Year 合并发布）
+            for quarter in (3, 2, 1):
+                urls.append(f"{base}/gold-demand-trends-q{quarter}-{year}")
+            # Full Year 报告（含 Q4），通常在次年 1-2 月发布
+            urls.append(f"{base}/gold-demand-trends-full-year-{year}")
         return urls
 
     def parse_html(self, html: str) -> list[GoldSupplyDemand]:
