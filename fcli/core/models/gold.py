@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ...utils.time_util import MONTH_FORMAT
 
@@ -35,3 +35,23 @@ class GoldReserve(BaseModel):
             data_source=source,
             fetch_time=datetime.now(),
         )
+
+
+class ChangeValue(BaseModel):
+    """单区间变动值。"""
+
+    absolute: float = Field(description="绝对变动（吨）")
+    percent: float = Field(description="百分比变动（0.005 表示 0.5%）")
+
+
+class CountryChange(BaseModel):
+    """国家黄金储备变动汇总行。"""
+
+    country_code: str = Field(description="ISO 国家代码")
+    country_name: str = Field(description="国家/组织中文名")
+    current_amount: float = Field(description="当前储备量（吨）")
+    current_date: str = Field(description="当前数据月份 YYYY-MM")
+    change_1m: ChangeValue | None = Field(default=None, description="1月变动；None=数据不足")
+    change_3m: ChangeValue | None = Field(default=None, description="3月变动；None=数据不足")
+    change_6m: ChangeValue | None = Field(default=None, description="6月变动；None=数据不足")
+    change_12m: ChangeValue | None = Field(default=None, description="12月变动；None=数据不足")
