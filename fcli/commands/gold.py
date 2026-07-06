@@ -49,30 +49,25 @@ async def _reserves(update: bool) -> None:
 
 
 @app.command()
-def history(
-    country: Annotated[str, typer.Argument(help="国家代码 (如 USA, CHN, WLD)")] = "USA",
-    months: Annotated[int, typer.Option("-m", "--months", help="显示月数")] = 60,
-):
-    """黄金储备历史趋势
+def history():
+    """黄金储备变动汇总（所有国家 1/3/6/12 月变动，按 12 月绝对变动降序）。
+
+    替代旧版单国时序表。如需 Top 20 静态视图，请用 `fcli gold` 默认命令。
 
     示例:
-        fcli gold history              # 默认 USA 60 月
-        fcli gold history CHN          # 中国
-        fcli gold history CHN -m 120   # 中国 120 月
+        fcli gold history              # 查看全部国家变动汇总
     """
-    run_command(_history(country, months), "获取历史数据失败")
+    run_command(_history(), "获取变动汇总失败")
 
 
-async def _history(country: str, months: int) -> None:
+async def _history() -> None:
     async with container.session():
-        with ConsolePresenter.status(f"获取 {country} 储备历史..."):
-            history_data = await container.gold_reserve_service.get_history(country, months=months)
-
-        if not history_data:
-            ConsolePresenter.print_warning(f"暂无 {country} 历史数据")
+        with ConsolePresenter.status("获取储备变动汇总..."):
+            changes = await container.gold_reserve_service.get_changes_summary()
+        if not changes:
+            ConsolePresenter.print_warning("暂无变动数据，请先 fcli gold -u 更新")
             return
-
-        ConsolePresenter.print_gold_history(country, history_data)
+        ConsolePresenter.print_gold_changes_table(changes)
 
 
 @app.command()
