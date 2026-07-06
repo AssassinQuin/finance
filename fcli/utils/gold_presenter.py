@@ -5,6 +5,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from ..core.config import config
+from ..core.models.gold import ChangeValue, CountryChange
 from ..core.models.gpr import GPR_COUNTRY_NAMES, GPRIndexType
 from .base_presenter import BasePresenter, console
 
@@ -188,37 +189,66 @@ class GoldPresenter(BasePresenter):
         console.print(Panel(balance_table, title="[bold yellow]黄金供需数据[/bold yellow]", border_style="yellow"))
 
     @staticmethod
-    def print_gold_history(country_name: str, history: list[dict]):
-        if not history:
-            GoldPresenter.print_error(f"未找到 {country_name} 的历史数据。")
+    def print_gold_changes_table(changes: list[CountryChange]) -> None:
+        """渲染所有国家 1/3/6/12 月储备变动汇总表。
+
+        Args:
+            changes: 已排序的变动列表（按 12m 绝对变动降序）。
+        """
+        if not changes:
+            GoldPresenter.print_warning("暂无变动数据，请先 fcli gold -u 更新")
             return
 
         table = Table(
             box=box.SIMPLE,
-            header_style="bold magenta",
-            title=f"{country_name} 过去 12 个月黄金储备趋势",
+            header_style="bold yellow",
+            title="全球央行黄金储备变动汇总（按 12月绝对变动降序）",
         )
-        table.add_column("日期", justify="center")
-        table.add_column("储备量 (吨)", justify="right", style="bold")
-        table.add_column("环比变动", justify="right")
+        table.add_column("排名", justify="center", style="dim", width=4)
+        table.add_column("国家/组织", justify="left", width=18)
+        table.add_column("当前储备(吨)", justify="right", style="bold", width=12)
+        table.add_column("数据日期", justify="center", style="dim", width=10)
+        table.add_column("1月变动", justify="right", width=18)
+        table.add_column("3月变动", justify="right", width=18)
+        table.add_column("6月变动", justify="right", width=18)
+        table.add_column("12月变动", justify="right", style="bold cyan", width=18)
 
-        for i in range(len(history)):
-            curr = history[i]
-            change_str = "-"
-            change_style = "white"
-
-            if i < len(history) - 1:
-                prev = history[i + 1]
-                diff = curr["amount"] - prev["amount"]
-                change_str = f"{diff:+.2f}"
-                change_style = "bold red" if diff > 0 else ("bold green" if diff < 0 else "white")
-
+        for i, c in enumerate(changes, 1):
             table.add_row(
-                curr["date"].isoformat() if curr["date"] else "-",
-                f"{curr['amount']:.2f}",
-                f"[{change_style}]{change_str}[/{change_style}]",
+                str(i),
+                c.country_name,
+                f"{c.current_amount:.1f}",
+                c.current_date,
+                GoldPresenter._format_change_cell(c.change_1m),
+                GoldPresenter._format_change_cell(c.change_3m),
+                GoldPresenter._format_change_cell(c.change_6m),
+                GoldPresenter._format_change_cell(c.change_12m),
             )
         console.print(table)
+
+    @staticmethod
+    def _format_change_cell(change: ChangeValue | None) -> str:
+        """格式化变动单元格为 '+12.3 (+0.50%)' 格式。
+
+        Args:
+            change: 变动值；None 表示数据不足。
+
+        Returns:
+            带 rich 标记的字符串：增持红色 / 减持绿色 / 零白色 / 缺失灰色。
+        """
+        if change is None:
+            return "[dim]-[/dim]"
+        if change.absolute > 0:
+            style = "bold red"
+        elif change.absolute < 0:
+            style = "bold green"
+        else:
+            style = "white"
+        sign = "+" if change.absolute >= 0 else ""
+        return (
+            f"[{style}]{sign}{change.absolute:.1f} "
+            f"({sign}{change.percent * 100:.2f}%)[/{style}]"
+        )
 
     @staticmethod
     def print_gold_trend_chart(trend_data: dict[str, list[dict]]) -> None:
