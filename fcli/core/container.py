@@ -17,12 +17,16 @@ from .interfaces.storage import StorageABC
 from .storage import FileStorage
 
 if TYPE_CHECKING:
+    from ..core.stores.asset_master import AssetMasterStore
+    from ..services.asset_search_service import AssetSearchService
     from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
     from ..services.gold_reserve_service import GoldReserveService
     from ..services.gold_supply_demand_service import GoldSupplyDemandService
     from ..services.gpr_service import GPRService
     from ..services.quote_service import QuoteService
+    from ..services.scrapers.akshare_scraper import AkShareScraper
+    from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
     from ..services.watchlist_service import WatchlistService
 
 
@@ -49,6 +53,10 @@ class Container:
         self._gpr_service: GPRService | None = None
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
+        self._asset_master_store: AssetMasterStore | None = None
+        self._akshare_scraper: AkShareScraper | None = None
+        self._eastmoney_suggest_source: EastmoneySuggestSource | None = None
+        self._asset_search_service: AssetSearchService | None = None
 
     @property
     def config(self) -> Settings:
@@ -206,8 +214,50 @@ class Container:
             self._watchlist_service = WatchlistService(
                 storage=self.storage,
                 fund_probe=fund_probe,
+                asset_search_service=self.asset_search_service,
             )
         return self._watchlist_service
+
+    @property
+    def asset_master_store(self) -> AssetMasterStore:
+        if self._asset_master_store is None:
+            from ..core.stores.asset_master import AssetMasterStore
+
+            self._asset_master_store = AssetMasterStore()
+        return self._asset_master_store
+
+    @property
+    def akshare_scraper(self) -> AkShareScraper:
+        """共享的 AkShareScraper 实例（gold_reserve_service 内部另自建一份，互不干扰）。
+
+        asset_search_service.refresh_master 通过它调用 scrape_cn_stocks 等方法
+        （方法由 S2 扩展到 AkShareScraper 上）。
+        """
+        if self._akshare_scraper is None:
+            from ..services.scrapers.akshare_scraper import AkShareScraper
+
+            self._akshare_scraper = AkShareScraper()
+        return self._akshare_scraper
+
+    @property
+    def eastmoney_suggest_source(self) -> EastmoneySuggestSource:
+        if self._eastmoney_suggest_source is None:
+            from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
+
+            self._eastmoney_suggest_source = EastmoneySuggestSource(http_client=self.http_client)
+        return self._eastmoney_suggest_source
+
+    @property
+    def asset_search_service(self) -> AssetSearchService:
+        if self._asset_search_service is None:
+            from ..services.asset_search_service import AssetSearchService
+
+            self._asset_search_service = AssetSearchService(
+                asset_master_store=self.asset_master_store,
+                akshare_scraper=self.akshare_scraper,
+                suggest_source=self.eastmoney_suggest_source,
+            )
+        return self._asset_search_service
 
     @asynccontextmanager
     async def session(self):

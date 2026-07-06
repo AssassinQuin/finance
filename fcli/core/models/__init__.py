@@ -1,6 +1,7 @@
 """Models package - unified data models."""
 
 from .asset import Asset, ExchangeRate, Quote
+from .asset_master import AssetMaster
 from .base import AssetType, Market
 from .fund import Fund, FundSearchResult, FundType, InvestType
 from .gold import GoldReserve
@@ -15,6 +16,7 @@ __all__ = [
     "Asset",
     "Quote",
     "ExchangeRate",
+    "AssetMaster",
     # Fund models
     "Fund",
     "FundSearchResult",

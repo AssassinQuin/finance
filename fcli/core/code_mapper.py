@@ -21,6 +21,10 @@ class CodeMapper:
 
         code_upper = code.upper().strip()
 
+        # 全球指数（.DJI / .INX / .IXIC / .N225 等）— 必须先于 US 判断
+        if code_upper.startswith("."):
+            return Market.GLOBAL
+
         if code_upper.startswith("HK") or (code.isdigit() and len(code) == 5):
             return Market.HK
 

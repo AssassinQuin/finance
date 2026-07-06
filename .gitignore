@@ -28,3 +28,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# coder init artifacts
+.claude/coder-trace.jsonl
+.claude/.coder-edit-counter
+.claude/*.bak.*
