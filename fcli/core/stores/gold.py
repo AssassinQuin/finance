@@ -215,7 +215,18 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             country_code,
         )
 
-    async def get_top_countries_history(self, top_n: int = 5, months: int = 36) -> dict[str, list[dict]]:
+    async def get_top_countries_history(
+        self, top_n: int | None = 5, months: int = 36
+    ) -> dict[str, list[dict]]:
+        """获取 Top N（或全部）国家的月度储备时序。
+
+        Args:
+            top_n: 取储备量前 N 国家；None 表示全部国家。
+            months: 起始月份（向前回溯 N 月）。
+
+        Returns:
+            dict[country_code → list[{date, amount, country_name}]]，按日期升序。
+        """
         if not Database.is_enabled():
             return {}
 
@@ -228,12 +239,15 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             """
         )
 
-        top_countries = sorted(latest, key=lambda x: x["gold_tonnes"] or 0, reverse=True)[:top_n]
+        sorted_countries = sorted(latest, key=lambda x: x["gold_tonnes"] or 0, reverse=True)
+        top_countries = sorted_countries if top_n is None else sorted_countries[:top_n]
         if not top_countries:
             return {}
 
         country_codes = [row["country_code"] for row in top_countries]
         code_to_name = {row["country_code"]: row["country_name"] for row in top_countries}
+
+        result: dict[str, list[dict]] = {code: [] for code in country_codes}
 
         placeholders = ", ".join(f"${i + 2}" for i in range(len(country_codes)))
         rows = await Database.fetch_all(
@@ -248,7 +262,6 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             *country_codes,
         )
 
-        result: dict[str, list[dict]] = {}
         for row in rows:
             code = row["country_code"]
             if code not in result:
