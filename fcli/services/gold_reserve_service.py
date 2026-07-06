@@ -12,7 +12,7 @@ from dateutil.relativedelta import relativedelta
 from ..core.cache_strategy import CacheStrategyBase
 from ..core.interfaces.cache import CacheABC
 from ..core.models.asset import AssetType
-from ..core.models.gold import GoldReserve
+from ..core.models.gold import ChangeValue, CountryChange, GoldReserve
 from ..core.stores.gold import GoldReserveStore
 from ..utils.logger import get_logger
 from ..utils.time_util import MONTH_FORMAT, utcnow
@@ -419,6 +419,60 @@ class GoldReserveService:
             return {}
 
         return await self._gold_reserve_store.get_top_countries_history(top_n, months)
+
+    async def get_changes_summary(
+        self,
+        horizons: tuple[int, ...] = (1, 3, 6, 12),
+    ) -> list[CountryChange]:
+        """取所有国家在指定区间的储备变动，按 12m 绝对变动降序排列。
+
+        Args:
+            horizons: 区间月份元组，默认 (1, 3, 6, 12)。
+
+        Returns:
+            list[CountryChange]，按 12m 绝对变动降序；缺失视为 -∞ 排末尾；
+            同值按 country_code 字典序升序兜底。
+        """
+        data = await self._gold_reserve_store.get_top_countries_history(
+            top_n=None,
+            months=max(horizons) + 1,
+        )
+
+        changes: list[CountryChange] = []
+        for code, points in data.items():
+            if not points:
+                continue
+            current = points[-1]
+            change_fields: dict[str, ChangeValue | None] = {}
+            current_date_obj = datetime.strptime(current["date"], "%Y-%m")
+            for h in horizons:
+                target_date_obj = current_date_obj - relativedelta(months=h)
+                target_str = target_date_obj.strftime("%Y-%m")
+                prev = next((p for p in points if p["date"] == target_str), None)
+                if prev is None or prev["amount"] == 0:
+                    change_fields[f"change_{h}m"] = None
+                else:
+                    diff = current["amount"] - prev["amount"]
+                    pct = diff / prev["amount"]
+                    change_fields[f"change_{h}m"] = ChangeValue(absolute=diff, percent=pct)
+            changes.append(
+                CountryChange(
+                    country_code=code,
+                    country_name=current.get("country_name", code),
+                    current_amount=current["amount"],
+                    current_date=current["date"],
+                    **change_fields,
+                )
+            )
+
+        # 排序：12m 绝对变动降序；缺失视为 -∞；同值按 country_code 字典序升序兜底
+        # 利用 Python sort 稳定性：先按次键升序，再按主键降序
+        changes.sort(key=lambda c: c.country_code)
+        changes.sort(
+            key=lambda c: c.change_12m.absolute if c.change_12m else float("-inf"),
+            reverse=True,
+        )
+        return changes
 
     def get_supported_countries(self) -> dict[str, str]:
         """Return dict of supported country codes to names.
