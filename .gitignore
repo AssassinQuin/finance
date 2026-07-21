@@ -31,5 +31,5 @@ Thumbs.db
 
 # coder init artifacts
 .claude/coder-trace.jsonl
-.claude/.coder-edit-counter
+.claude/.coder-edit-counter*
 .claude/*.bak.*

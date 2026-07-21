@@ -59,6 +59,15 @@ class CodeMapper:
         需要 watchlist add 时调用基金接口探针验证。"""
         return code.isdigit() and len(code) == 6 and code[0] == "0"
 
+    def is_likely_listed(self, code: str) -> bool:
+        """代码是否可能是场内交易品种(ETF/LOF)，用于决定优先尝试股票行情接口。
+
+        匹配场内代码段: 15x(含 159 深市 ETF/LOF)、16x(深市 LOF)、50x/51x/52x(沪市 ETF/LOF)。
+        宽松判断 —— 个别场外基金(如 163806 中银增利债)代码也可能落入场内段，
+        此时由 quote_service 在股票接口无数据后兜底净值源纠正，不会误显示。
+        """
+        return code.isdigit() and len(code) == 6 and code.startswith(("15", "16", "50", "51", "52"))
+
     def to_sina_code(self, code: str, market: Market) -> str:
         from .models.base import Market
 

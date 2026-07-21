@@ -72,6 +72,42 @@ class TestIsFundAmbiguous:
         assert code_mapper.is_fund_ambiguous(code) is expected
 
 
+class TestIsLikelyListed:
+    """is_likely_listed: 代码是否像场内交易品种(ETF/LOF)，决定优先试股票行情接口。
+
+    宽松匹配场内段；部分场外基金(如 163806 债基)代码可能落入场内段，
+    由 quote_service 股票接口无数据时兜底净值源纠正，本方法不负责保证绝对正确。
+    """
+
+    @pytest.mark.parametrize(
+        "code",
+        ["159612", "159001", "150000", "161725", "160000", "510300", "500001", "520000"],
+    )
+    def test_listed_prefix_returns_true(self, code):
+        # 场内段: 159/15x(深ETF/LOF) 16x(深LOF) 50x/51x/52x(沪ETF/LOF)
+        assert code_mapper.is_likely_listed(code) is True
+
+    @pytest.mark.parametrize(
+        "code",
+        ["003376", "007605", "009656", "012708", "000218", "110011", "110001"],
+    )
+    def test_otc_prefix_returns_false(self, code):
+        # 场外开放式基金段(00x/01x/11x)直接走净值源，省去股票接口失败请求
+        assert code_mapper.is_likely_listed(code) is False
+
+    def test_listed_prefix_but_actually_otc_returns_true(self):
+        # 163806(中银增利债,实际场外)代码 16x 落入场内段 —— 本方法返回 True，
+        # 由 quote_service 股票接口无数据时兜底净值源纠正
+        assert code_mapper.is_likely_listed("163806") is True
+
+    @pytest.mark.parametrize(
+        "code",
+        ["600519", "000001", "00700", "AAPL"],
+    )
+    def test_non_listed_fund_returns_false(self, code):
+        assert code_mapper.is_likely_listed(code) is False
+
+
 class TestToSinaCode:
     @pytest.mark.parametrize(
         "code,market,expected",

@@ -5,9 +5,10 @@ from typing import Annotated
 import typer
 
 from ..core.container import container
-from ..core.models import Fund, FundType
+from ..core.models import Fund
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
+from .search import _parse_asset_types, _search
 
 app = typer.Typer(help="基金市场", context_settings={"help_option_names": ["-h", "--help"]})
 
@@ -46,27 +47,27 @@ async def _popular() -> None:
 @app.command()
 def search(
     query: Annotated[str, typer.Argument(help="搜索关键词 (代码或名称)")],
-    type: Annotated[str | None, typer.Option("--type", "-t", help="基金类型 (INDEX/ETF/FUND)")] = None,
+    type: Annotated[
+        list[str] | None,
+        typer.Option("--type", "-t", help="资产类型过滤 (STOCK/FUND/INDEX)，可多次指定"),
+    ] = None,
     limit: Annotated[int, typer.Option("--limit", "-n", help="返回结果数量")] = 20,
 ):
-    """搜索基金
+    """搜索资产（股票/基金/指数，统一搜索）
 
     示例:
-        fcli market search 沪深 300
-        fcli market search 510300 -t ETF
-        fcli market search 黄金 -n 5
+        fcli market search 沪深300
+        fcli market search 600519
+        fcli market search 黄金 -t FUND
     """
-    fund_type_enum = None
-    if type:
-        fund_type_enum = FundType(type.upper())
+    asset_types = _parse_asset_types(type)
+    results = run_command(_search(query, asset_types, limit), "搜索失败")
 
-    funds = run_command(_search_funds(query, fund_type_enum, limit), "搜索失败")
-
-    if not funds:
-        ConsolePresenter.print_warning("未找到匹配的基金")
+    if not results:
+        ConsolePresenter.print_warning(f"未找到匹配的资产: {query}")
         return
 
-    ConsolePresenter.print_fund_table(funds)
+    ConsolePresenter.print_asset_master_table(results)
 
 
 @app.command()
@@ -106,11 +107,6 @@ def update(
         ConsolePresenter.print_success(f"成功更新 {count} 只基金")
     else:
         ConsolePresenter.print_warning("未更新任何基金")
-
-
-async def _search_funds(query: str, fund_type: FundType | None, limit: int) -> list[Fund]:
-    async with container.session():
-        return await container.fund_service.search(query, fund_type, limit)
 
 
 async def _get_fund_detail(code: str) -> Fund | None:

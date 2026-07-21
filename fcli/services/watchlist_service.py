@@ -173,7 +173,7 @@ class WatchlistService:
         if asset.type == AssetType.STOCK and code_mapper.is_fund_ambiguous(asset.code):
             return await self._probe_and_resolve(asset, flip_to_fund=True)
 
-        # 明确基金代码：name 仍为 code 时探针补全 name（fundgz 对部分 LOF/ETF 无数据，失败时保留 code）
+        # 明确基金代码：name 仍为 code 时探针补全 name（净值源对部分品种可能无数据，失败时保留 code）
         if asset.type == AssetType.FUND and asset.name == asset.code:
             return await self._probe_and_resolve(asset, flip_to_fund=False)
 

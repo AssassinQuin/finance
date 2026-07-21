@@ -79,6 +79,37 @@ python run.py gpr history CHN -m 60
 python run.py gpr compare CHN USA RUS
 ```
 
+### 金融危机压力指数 (fcpi)
+
+5 维合成 0-100 分 + 红黄绿灯，追踪全球金融危机压力（BIS AI 泡沫 + 对冲基金杠杆 + 中美利差等）。设计依据 BIS AER 2026 + Fed FEDS Notes。
+
+```bash
+# 默认 = 计算当前 FCPI + 报告
+python run.py fcpi
+python run.py fcpi --override basis_trade=900   # 覆盖基差交易规模($B)
+python run.py fcpi -o move=115 -o vix=28        # 多指标覆盖
+
+# 存历史快照（每日 upsert，需 DB）
+python run.py fcpi --save
+
+# 历史趋势图（含 40 黄线 / 65 红线）
+python run.py fcpi history
+python run.py fcpi history -m 12
+```
+
+**自动抓取 `[live]`**（需配 `FRED_API_KEY`）：美10Y / VIX / HY利差 / 期限溢价 / 美元指数 (FRED) + 中国10Y (akshare) + 中美利差 (推算) + 科创50 PE (中证指数)
+
+**需手动获取 `[默认]`**（用 `--override` 覆盖，下表为权威数据源）：
+
+| override key | 默认 | 真实值来源（去哪查） | 频率 |
+|---|---|---|---|
+| `basis_trade` | 830 | [Fed FEDS Notes](https://www.federalreserve.gov/econres/feds-notes.htm)（搜 "basis trade"，最新 $830B @ 2025-09） | 季度 |
+| `hf_treasury` | 4000 | [Fed FEDS Notes](https://www.federalreserve.gov/econres/feds-notes.htm)（搜 "hedge fund Treasury"，$4.0T） | 季度 |
+| `private_credit` | 1500 | [BIS Annual Economic Report](https://www.bis.org/publ/arpdf/ar2026e1.htm) Ch.I | 季度 |
+| `move` | 100 | ICE MOVE（付费）/ 新闻引用（搜 "MOVE index current"） | 月度 |
+
+> 当前默认值（830/4000/1500）经 Fed FEDS Notes 2026-06-22 + BIS AER 2026 原文核实（T0）。约 2026-09 Fed 下次更新时复查。
+
 ### 基金市场 (market)
 
 ```bash
@@ -288,6 +319,10 @@ FCLI__DB__PORT=5432
 FCLI__DB__USER=postgres
 FCLI__DB__PASSWORD=your_password
 FCLI__DB__DATABASE=fcli
+
+# FRED API Key（fcpi 命令自动抓取必需，免费申请）
+# 申请：https://fredaccount.stlouisfed.org/apikeys.html
+FRED_API_KEY=your_fred_api_key
 ```
 
 ### 数据库初始化
@@ -308,6 +343,7 @@ cd /Users/ganjie/skills/dockerfile/postgres && docker compose up -d
 | `fx_rates`           | 汇率 (base_currency, quote_currency, rate, fetched_at)                |
 | `gold_supply_demand` | 黄金供需 (year, quarter, 供需指标)                                    |
 | `funds`              | 基金元数据 (fund_code, fund_name, fund_type, extra JSONB)             |
+| `fcpi_history`       | 金融危机压力指数快照 (snapshot_date, total_score, level, dimension_scores) |
 
 自选股 (watchlist) 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
 

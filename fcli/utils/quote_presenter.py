@@ -36,6 +36,7 @@ class QuotePresenter(BasePresenter):
         table.add_column("最新价", justify="right")
         table.add_column("涨跌幅", justify="right")
         table.add_column("更新时间", justify="right")
+        table.add_column("状态", justify="center")
         table.add_column("市场", justify="center")
         table.add_column("类型", justify="center")
 
@@ -52,6 +53,7 @@ class QuotePresenter(BasePresenter):
 
             market_cn = QuotePresenter._get_market_display(quote.market.value)
             type_cn, type_color = QuotePresenter._get_type_display(quote.type.value)
+            status_text, status_style = QuotePresenter._get_status_display(quote.extra.get("data_type"))
 
             table.add_row(
                 str(i),
@@ -60,10 +62,21 @@ class QuotePresenter(BasePresenter):
                 f"{quote.price:.2f}",
                 f"[{change_style}]{change_str}[/{change_style}]",
                 quote.update_time.strftime(DATETIME_FORMAT),
+                f"[{status_style}]{status_text}[/{status_style}]",
                 market_cn,
                 f"[{type_color}]{type_cn}[/{type_color}]",
             )
         console.print(table)
+
+    @staticmethod
+    def _get_status_display(data_type: str | None) -> tuple[str, str]:
+        """根据 quote.extra 的 data_type 返回状态文字与 rich style。
+
+        daily_nav(日净值) 标注「净值」; 其余(实时价)显示「实时」。
+        """
+        if data_type == "daily_nav":
+            return "净值", "dim"
+        return "实时", "white"
 
     @staticmethod
     def print_search_table(assets: list[Asset]):

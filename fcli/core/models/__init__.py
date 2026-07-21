@@ -3,6 +3,17 @@
 from .asset import Asset, ExchangeRate, Quote
 from .asset_master import AssetMaster
 from .base import AssetType, Market
+from .fcpi import (
+    DIMENSION_INDICATORS,
+    INDICATOR_SPECS,
+    FCPIDimension,
+    FCPIHistory,
+    FCPIIndicator,
+    FCPIStatus,
+    compute_score,
+    level_from_total,
+    status_from_score,
+)
 from .fund import Fund, FundSearchResult, FundType, InvestType
 from .gold import GoldReserve
 from .gold_supply_demand import GoldSupplyDemand
@@ -29,4 +40,14 @@ __all__ = [
     "GPRHistory",
     "GPRIndexType",
     "GPR_COUNTRY_NAMES",
+    # FCPI models
+    "FCPIHistory",
+    "FCPIIndicator",
+    "FCPIDimension",
+    "FCPIStatus",
+    "INDICATOR_SPECS",
+    "DIMENSION_INDICATORS",
+    "compute_score",
+    "level_from_total",
+    "status_from_score",
 ]

@@ -4,8 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from fcli.commands.market import _get_fund_detail, _search_funds, _update_fund_data
-from fcli.core.models import FundType
+from fcli.commands.market import _get_fund_detail, _update_fund_data
 from tests.unit.conftest import make_sample_fund
 
 
@@ -28,33 +27,6 @@ def mock_container():
 def mock_presenter():
     with patch("fcli.commands.market.ConsolePresenter") as mock:
         yield mock
-
-
-class TestSearchFunds:
-    async def test_search_with_results(self, mock_container, mock_presenter):
-        funds = [make_sample_fund("510300"), make_sample_fund("159919", "沪深300")]
-        mock_container.fund_service.search.return_value = funds
-
-        result = await _search_funds("沪深300", None, 20)
-
-        assert result == funds
-        mock_container.fund_service.search.assert_called_once_with("沪深300", None, 20)
-
-    async def test_search_with_type_filter(self, mock_container, mock_presenter):
-        funds = [make_sample_fund("510300")]
-        mock_container.fund_service.search.return_value = funds
-
-        result = await _search_funds("510300", FundType.ETF, 10)
-
-        assert result == funds
-        mock_container.fund_service.search.assert_called_once_with("510300", FundType.ETF, 10)
-
-    async def test_search_no_results(self, mock_container, mock_presenter):
-        mock_container.fund_service.search.return_value = []
-
-        result = await _search_funds("不存在的基金", None, 20)
-
-        assert result == []
 
 
 class TestGetFundDetail:

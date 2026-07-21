@@ -69,24 +69,27 @@ class QuoteService:
                 )
             return Quote(**cached)
 
-        if asset.type == AssetType.FUND and self._fund_source:
-            try:
-                quote = await self._fund_source.fetch_single(asset)
-                if quote:
-                    return await self._save_quote(quote, "fund_source")
-            except Exception as e:
-                logger.warning(f"Fund source failed: {e}")
-                if not self._config.datasource.fallback_enabled:
-                    raise
+        if asset.type == AssetType.FUND:
+            return await self._fetch_fund_single(asset)
+        return await self._fetch_from_priority_sources(asset)
 
+    async def _fetch_fund_single(self, asset: Asset) -> Quote | None:
+        """基金行情路由: 场内ETF/LOF走股票源(实时), 股票源无数据时兜底净值源; 场外直接净值源。"""
+        if code_mapper.is_likely_listed(asset.code):
+            quote = await self._fetch_from_priority_sources(asset)
+            if quote and quote.price > 0:
+                return quote
+            # 股票源无数据或 price<=0(如 163806 实为场外债基, 股票接口返回 0) → 兜底净值源
+        return await self._fetch_from_fund_nav(asset)
+
+    async def _fetch_from_priority_sources(self, asset: Asset) -> Quote | None:
+        """按 quote_priority 顺序尝试股票行情源。"""
         source_map = {s.name: s for s in self._sources}
-
         for source_name in self._config.datasource.quote_priority:
             try:
                 source = source_map.get(source_name)
                 if not source:
                     continue
-
                 quote = await source.fetch_single(asset)
                 if quote:
                     return await self._save_quote(quote, source_name)
@@ -95,11 +98,27 @@ class QuoteService:
                 if not self._config.datasource.fallback_enabled:
                     raise
                 continue
+        return None
 
+    async def _fetch_from_fund_nav(self, asset: Asset) -> Quote | None:
+        """从基金净值源取日净值(非实时)。"""
+        if not self._fund_source:
+            return None
+        try:
+            quote = await self._fund_source.fetch_single(asset)
+            if quote:
+                return await self._save_quote(quote, "fund_source")
+        except Exception as e:
+            logger.warning(f"Fund nav source failed: {e}")
+            if not self._config.datasource.fallback_enabled:
+                raise
         return None
 
     async def _save_quote(self, quote: Quote, source_name: str) -> Quote:
         ttl = self._cache_strategy.get_ttl(quote.type, quote.market)
+        # 日净值一天只更新一次, 不用盘中短 TTL(避免反复请求净值源)
+        if quote.extra.get("data_type") == "daily_nav" and ttl < 3600:
+            ttl = 3600
         cache_key = f"quote:{quote.code}"
         await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
         logger.info(
@@ -129,6 +148,7 @@ class QuoteService:
             "high": quote.high,
             "low": quote.low,
             "volume": quote.volume,
+            "extra": dict(quote.extra) if quote.extra else {},
         }
 
     async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
@@ -156,11 +176,15 @@ class QuoteService:
             return quotes
 
         market_groups: dict[Market, list[Asset]] = {}
-        fund_assets = []
+        fund_listed: list[Asset] = []   # 场内 ETF/LOF → 股票行情源
+        fund_otc: list[Asset] = []      # 场外基金 → 净值源
 
         for asset in remaining_assets:
             if asset.type == AssetType.FUND:
-                fund_assets.append(asset)
+                if code_mapper.is_likely_listed(asset.code):
+                    fund_listed.append(asset)
+                else:
+                    fund_otc.append(asset)
             else:
                 market_groups.setdefault(asset.market, []).append(asset)
 
@@ -172,12 +196,14 @@ class QuoteService:
             secids = [code_mapper.to_eastmoney_secid(a.api_code, a.market) for a in global_assets]
             tasks.append(self._fetch_global_batch(global_assets, secids))
 
-        stock_assets = [a for assets in market_groups.values() for a in assets]
+        # 股票批量: 非FUND 资产 + 场内 ETF/LOF
+        stock_assets = [a for assets in market_groups.values() for a in assets] + fund_listed
         if stock_assets and self._sources:
             tasks.append(self._fetch_from_sources(stock_assets))
 
-        if fund_assets and self._fund_source:
-            tasks.append(self._fetch_fund_from_source(fund_assets))
+        # 净值批量: 场外基金
+        if fund_otc and self._fund_source:
+            tasks.append(self._fetch_fund_from_source(fund_otc))
 
         # 并行执行所有任务
         results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -187,6 +213,15 @@ class QuoteService:
                 quotes.extend(result)
             elif isinstance(result, Exception):
                 logger.warning(f"Batch fetch failed: {result}")
+
+        # 场内ETF股票批量未拿到或无效(price<=0, 如 163806 实为场外) → 兜底净值批量
+        listed_codes = {a.code for a in fund_listed}
+        listed_valid = {q.code for q in quotes if q.code in listed_codes and q.price > 0}
+        listed_missing = [a for a in fund_listed if a.code not in listed_valid]
+        if listed_missing and self._fund_source:
+            missing_codes = {a.code for a in listed_missing}
+            quotes = [q for q in quotes if q.code not in missing_codes]
+            quotes.extend(await self._fetch_fund_from_source(listed_missing))
 
         return quotes
 

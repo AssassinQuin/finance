@@ -1,0 +1,22 @@
+{
+  "spec_id": "20260710-132952-search-unified-fix",
+  "spec_slug": "search-unified-fix",
+  "started_at": "2026-07-10T05:29:52+00:00",
+  "last_active": "2026-07-10T05:52:57+00:00",
+  "current_phase": "Phase 4.5",
+  "state_machine": "implementing",
+  "phases": {
+    "Phase 4": {
+      "status": "completed",
+      "ts": "2026-07-10T05:52:57+00:00"
+    }
+  },
+  "skipped_phases": [],
+  "tasks": [],
+  "deliverables_paths": {},
+  "user_preferences": {
+    "auto_confirm_phases": [],
+    "timeout_budget_minutes": 60
+  },
+  "spec_dir": ".claude/coder-state/specs-active/20260710-132952-search-unified-fix"
+}

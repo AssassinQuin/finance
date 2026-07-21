@@ -1,0 +1,10 @@
+{
+  "project_name": "finance",
+  "primary_lang": "python",
+  "lang_version": "?",
+  "pkg_manager": "pyproject",
+  "framework": "Typer CLI",
+  "init_date": "2026-06-29",
+  "coder_version": "7.2",
+  "project_path": "/Users/ganjie/code/personal/bywork/finance"
+}

@@ -19,6 +19,7 @@ from .storage import FileStorage
 if TYPE_CHECKING:
     from ..core.stores.asset_master import AssetMasterStore
     from ..services.asset_search_service import AssetSearchService
+    from ..services.fcpi_service import FCPIService
     from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
     from ..services.gold_reserve_service import GoldReserveService
@@ -51,6 +52,7 @@ class Container:
         self._gold_supply_demand_service: GoldSupplyDemandService | None = None
         self._forex_service: ForexService | None = None
         self._gpr_service: GPRService | None = None
+        self._fcpi_service: FCPIService | None = None
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
         self._asset_master_store: AssetMasterStore | None = None
@@ -91,7 +93,7 @@ class Container:
         if self._quote_service is None:
             from ..services.quote_service import QuoteService
             from ..services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
-            from ..services.scrapers.fund_quote_source import FundQuoteSource
+            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
             from ..services.scrapers.sina_quote_source import SinaQuoteSource
 
             sina_source = SinaQuoteSource(
@@ -102,7 +104,7 @@ class Container:
                 http_client=self.http_client,
                 config=self._config,
             )
-            fund_source = FundQuoteSource(
+            fund_source = FundNavQuoteSource(
                 http_client=self.http_client,
                 config=self._config,
             )
@@ -189,6 +191,20 @@ class Container:
         return self._gpr_service
 
     @property
+    def fcpi_service(self) -> FCPIService:
+        if self._fcpi_service is None:
+            from ..core.stores.fcpi import FCPIHistoryStore
+            from ..services.fcpi_service import FCPIService
+            from ..services.scrapers.fcpi_scraper import FCPIScraper
+
+            self._fcpi_service = FCPIService(
+                fcpi_history_store=FCPIHistoryStore(),
+                settings=self._config,
+                fcpi_scraper=FCPIScraper(),
+            )
+        return self._fcpi_service
+
+    @property
     def fund_service(self) -> FundService:
         if self._fund_service is None:
             from ..core.stores.fund import FundStore
@@ -204,10 +220,10 @@ class Container:
     @property
     def watchlist_service(self) -> WatchlistService:
         if self._watchlist_service is None:
-            from ..services.scrapers.fund_quote_source import FundQuoteSource
+            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
             from ..services.watchlist_service import WatchlistService
 
-            fund_probe = FundQuoteSource(
+            fund_probe = FundNavQuoteSource(
                 http_client=self.http_client,
                 config=self._config,
             )

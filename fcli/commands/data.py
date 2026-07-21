@@ -22,6 +22,24 @@ from ..utils.command import run_command
 app = typer.Typer(help="数据管理（刷新 asset_master 等）", context_settings={"help_option_names": ["-h", "--help"]})
 
 
+def _parse_markets(raw: list[str]) -> list[Market] | None:
+    """解析 ``-m`` 选项为 ``Market`` 列表。
+
+    大小写不敏感（``cn``/``CN``/``Cn`` 均可）；非法值抛 ``typer.BadParameter``，
+    给出清晰中文提示（R12），避免裸 ``ValueError`` 堆栈。返回 ``None`` 表示刷新全部市场。
+    """
+    if not raw:
+        return None
+    valid = {m.value: m for m in Market}
+    result: list[Market] = []
+    for item in raw:
+        key = item.strip().upper()
+        if key not in valid:
+            raise typer.BadParameter(f"未知市场 '{item}'，可选：cn/hk/us（大小写不敏感）")
+        result.append(valid[key])
+    return result
+
+
 @app.command("refresh-master")
 def refresh_master(
     markets: Annotated[
@@ -42,7 +60,7 @@ def refresh_master(
         fcli data refresh-master -m cn
         fcli data refresh-master -m cn -m hk
     """
-    market_list = [Market(m) for m in markets] if markets else None
+    market_list = _parse_markets(markets)
     result = run_command(_refresh(market_list), "刷新 asset_master 失败")
     _print_refresh_result(result)
 

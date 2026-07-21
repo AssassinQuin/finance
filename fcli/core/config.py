@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import ClassVar
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # ============================================================
@@ -162,11 +162,18 @@ class ProxySettings(BaseSettings):
 
 
 class ApiKeySettings(BaseSettings):
-    """API密钥配置"""
+    """API密钥配置
 
-    fred: str | None = Field(default=None)
-    imf_primary: str | None = Field(default=None)
-    imf_secondary: str | None = Field(default=None)
+    支持两种 env 写法（validation_alias 任一即可）：
+      - 约定式：FRED_API_KEY / IMF_PRIMARY_API_KEY / IMF_SECONDARY_API_KEY
+      - 短式：  FRED / IMF_PRIMARY / IMF_SECONDARY
+    """
+
+    fred: str | None = Field(default=None, validation_alias=AliasChoices("FRED_API_KEY", "FRED"))
+    imf_primary: str | None = Field(default=None, validation_alias=AliasChoices("IMF_PRIMARY_API_KEY", "IMF_PRIMARY"))
+    imf_secondary: str | None = Field(
+        default=None, validation_alias=AliasChoices("IMF_SECONDARY_API_KEY", "IMF_SECONDARY")
+    )
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ENV_PATH,
@@ -263,8 +270,11 @@ class FundDataSource(BaseSettings):
     """基金数据源配置"""
 
     # 天天基金
-    gz_api_url: str = Field(default="https://fundgz.1234567.com.cn/js/{code}.js", description="基金估值API")
     detail_api_url: str = Field(default="https://fund.eastmoney.com/pingzxinfo_{code}.html", description="基金详情页")
+    nav_api_url: str = Field(
+        default="https://fund.eastmoney.com/pingzhongdata/{code}.js",
+        description="基金单位净值数据(fundgz 估值下架后的净值源)",
+    )
 
     model_config = SettingsConfigDict(
         env_file=PROJECT_ENV_PATH,
@@ -351,6 +361,33 @@ class GPRDataSource(BaseSettings):
     )
 
 
+class FCPIDataSource(BaseSettings):
+    """金融危机压力指数 (FCPI) 数据源配置
+
+    指标规格表（thresholds/default/source/fred_id）定义在
+    fcli/core/models/fcpi.py 的 INDICATOR_SPECS；本类只放运行配置。
+    """
+
+    # FRED API（自动抓取层：美10Y/VIX/HY利差/期限溢价/美元指数）
+    fred_base_url: str = Field(default="https://api.stlouisfed.org/fred", description="FRED API 基础URL")
+    fred_series_url: str = Field(
+        default="https://api.stlouisfed.org/fred/series/observations", description="FRED 序列数据API"
+    )
+
+    # 总分灯阈值（0-100）
+    score_green: float = Field(default=40.0, description="绿灯上限（< 此值=平静）")
+    score_yellow: float = Field(default=65.0, description="红灯下限（>=此值=危机压力高）")
+
+    # 快照存储间隔（每日最多存一条，避免 history 膨胀）
+    stale_days: int = Field(default=1, description="FCPI 快照最小间隔天数")
+
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ENV_PATH,
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
 class DataSourceConfig(BaseSettings):
     """统一数据源配置"""
 
@@ -360,6 +397,7 @@ class DataSourceConfig(BaseSettings):
     forex: ForexDataSource = Field(default_factory=ForexDataSource)
     gold: GoldDataSource = Field(default_factory=GoldDataSource)
     gpr: GPRDataSource = Field(default_factory=GPRDataSource)
+    fcpi: FCPIDataSource = Field(default_factory=FCPIDataSource)
 
     # 数据源优先级
     quote_priority: list[str] = Field(default=["eastmoney", "sina", "yahoo"], description="行情数据源优先级")
@@ -422,4 +460,5 @@ __all__ = [
     "ForexDataSource",
     "GoldDataSource",
     "GPRDataSource",
+    "FCPIDataSource",
 ]

@@ -23,6 +23,7 @@ def mock_presenter():
         patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
         patch("fcli.commands.fx.ConsolePresenter") as fx_p,
         patch("fcli.commands.gold.ConsolePresenter") as gold_p,
+        patch("fcli.commands.fcpi.ConsolePresenter") as fcpi_p,
         patch("fcli.commands.gpr.ConsolePresenter") as gpr_p,
         patch("fcli.commands.market.ConsolePresenter") as mk_p,
     ):
@@ -30,6 +31,7 @@ def mock_presenter():
             "watchlist": wl_p,
             "fx": fx_p,
             "gold": gold_p,
+            "fcpi": fcpi_p,
             "gpr": gpr_p,
             "market": mk_p,
         }
