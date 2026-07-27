@@ -8,18 +8,30 @@ fundgz 实时估值接口 2026-01 被监管全面下架后，场外开放式基�
 import asyncio
 import json
 import re
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models import Asset, Quote
+from ...core.models import Asset, Market, Quote
 from ...infra.http_client import HttpClient
 from ...utils.logger import quote_logger as logger
-from ...utils.time_util import utcnow
+from ...utils.time_util import now_for_market, utcnow
 
 # pingzhongdata 是 JS 文件，Data_netWorthTrend 为净值历史数组
 _NET_WORTH_RE = re.compile(r"var\s+Data_netWorthTrend\s*=\s*(\[.*?\]);", re.S)
 _NAME_RE = re.compile(r'var\s+fS_name\s*=\s*"([^"]*)"')
+
+_CN_TZ = ZoneInfo("Asia/Shanghai")
+
+
+@dataclass(frozen=True)
+class NavPoint:
+    """基准净值点(防重复计算后选取)。"""
+
+    nav: float
+    date: date  # CN 市场日期
 
 
 class FundNavQuoteSource(QuoteSourceABC):
@@ -46,13 +58,7 @@ class FundNavQuoteSource(QuoteSourceABC):
             logger.debug(f"fund_nav: 无净值数据 {asset.code}")
             return None
 
-        match = _NET_WORTH_RE.search(text)
-        if not match:
-            return None
-        try:
-            trend = json.loads(match.group(1))
-        except json.JSONDecodeError:
-            return None
+        trend = self._parse_net_worth_trend(text)
         if not trend:
             return None
 
@@ -63,9 +69,7 @@ class FundNavQuoteSource(QuoteSourceABC):
         change = latest.get("equityReturn")
         ts_ms = latest.get("x")
         update_time = (
-            datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)
-            if isinstance(ts_ms, int | float)
-            else utcnow()
+            datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc) if isinstance(ts_ms, int | float) else utcnow()
         )
 
         name_match = _NAME_RE.search(text)
@@ -81,6 +85,46 @@ class FundNavQuoteSource(QuoteSourceABC):
             type=asset.type,
             extra={"data_type": self.DATA_TYPE},
         )
+
+    def _parse_net_worth_trend(self, text: str) -> list[dict] | None:
+        """从 pingzhongdata 文本解析 Data_netWorthTrend 数组。
+
+        fetch_single 与 fetch_base_nav 共用此解析, DRY。
+        """
+        match = _NET_WORTH_RE.search(text)
+        if not match:
+            return None
+        try:
+            trend = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return None
+        return trend if trend else None
+
+    async def fetch_base_nav(self, asset: Asset) -> NavPoint | None:
+        """取最新但「非今日(CN)」的单位净值, 作为估值基准。
+
+        防重复计算: pingzhongdata 盘后可能已更新当日净值, 若直接用它作基准,
+        会把「今日涨跌」在基准里算一遍、再在代理 ETF 涨跌里算一遍。
+        故末条净值日 == CN 今日时, 退到倒数第二条。
+        """
+        url = self._config.datasource.fund.nav_api_url.format(code=asset.code)
+        text = await self._http_client.fetch(url, text_mode=True)
+        if not text or not isinstance(text, str):
+            return None
+        trend = self._parse_net_worth_trend(text)
+        if not trend:
+            return None
+
+        today_cn = now_for_market(Market.CN).date()
+        for item in reversed(trend):
+            ts_ms = item.get("x")
+            nav = item.get("y")
+            if not isinstance(ts_ms, int | float) or nav is None:
+                continue
+            item_date = datetime.fromtimestamp(ts_ms / 1000, tz=_CN_TZ).date()
+            if item_date < today_cn:
+                return NavPoint(nav=float(nav), date=item_date)
+        return None
 
     async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
         results = await asyncio.gather(
