@@ -16,6 +16,7 @@ from ..core.interfaces.source import QuoteSourceABC
 from ..core.models import Asset, Quote
 from ..core.stores.proxy_map import ProxyMapStore
 from ..utils.logger import quote_logger as logger
+from .scrapers.fund_nav_quote_source import FundNavQuoteSource
 
 PROXY_DATA_TYPE = "proxy_nav"
 
@@ -26,7 +27,7 @@ class ProxyQuoteResolver:
     def __init__(
         self,
         proxy_map_store: ProxyMapStore,
-        fund_nav_source: QuoteSourceABC,
+        fund_nav_source: FundNavQuoteSource,
         sources: list[QuoteSourceABC],
         config: Settings,
     ) -> None:
