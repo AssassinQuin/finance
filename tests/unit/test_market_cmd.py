@@ -71,3 +71,18 @@ class TestUpdateFundData:
         result = await _update_fund_data(None, force=False)
 
         assert result == 0
+
+
+class TestUpdatePremiumHistory:
+    async def test_updates_default_etf_codes(self, mock_container):
+        from datetime import date
+
+        from fcli.commands.market import _update_premium_history
+
+        records = [make_sample_fund()]
+        mock_container.etf_premium_service.update_history = AsyncMock(return_value=records)
+
+        result = await _update_premium_history(None, date(2026, 1, 1))
+
+        assert result == records
+        mock_container.etf_premium_service.update_history.assert_called_once_with(None, start_date=date(2026, 1, 1))

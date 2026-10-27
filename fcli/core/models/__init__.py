@@ -3,6 +3,7 @@
 from .asset import Asset, ExchangeRate, Quote
 from .asset_master import AssetMaster
 from .base import AssetType, Market
+from .etf_premium import ETFPremiumHistory
 from .fcpi import (
     DIMENSION_INDICATORS,
     INDICATOR_SPECS,
@@ -28,6 +29,7 @@ __all__ = [
     "Quote",
     "ExchangeRate",
     "AssetMaster",
+    "ETFPremiumHistory",
     # Fund models
     "Fund",
     "FundSearchResult",

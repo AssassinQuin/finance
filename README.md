@@ -127,6 +127,10 @@ python run.py market detail 510300
 # 更新基金数据
 python run.py market update
 python run.py market update -t ETF -f
+
+# 更新并保存 ETF 折溢价历史（默认 159659 纳指100ETF + 159612 标普500ETF）
+python run.py market premium
+python run.py market premium 159659 159612 --since 2026-01-01
 ```
 
 ### 汇率查询 (fx)
@@ -154,7 +158,8 @@ fcli                              # 默认 = 查询自选行情
 ├── market                        # 基金市场 (默认 = 热门基金)
 │   ├── search <query>            # 搜索基金
 │   ├── detail <code>             # 基金详情
-│   └── update                    # 更新数据
+│   ├── update                    # 更新数据
+│   └── premium [codes...]        # 更新/保存 ETF 折溢价
 ├── gold                          # 黄金数据 (默认 = reserves)
 │   ├── reserves [-u]             # 央行储备
 │   ├── supply [-u]               # 供需数据

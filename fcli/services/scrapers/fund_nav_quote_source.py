@@ -126,6 +126,33 @@ class FundNavQuoteSource(QuoteSourceABC):
                 return NavPoint(nav=float(nav), date=item_date)
         return None
 
+    async def fetch_nav_history(self, asset: Asset, start_date: date | None = None) -> list[NavPoint]:
+        """Fetch the full unit-NAV history for a fund.
+
+        Dates from Eastmoney timestamps are converted in the CN market timezone. The optional
+        start_date makes large fund histories cheaper to consume without changing source data.
+        """
+        url = self._config.datasource.fund.nav_api_url.format(code=asset.code)
+        text = await self._http_client.fetch(url, text_mode=True)
+        if not text or not isinstance(text, str):
+            return []
+
+        trend = self._parse_net_worth_trend(text)
+        if not trend:
+            return []
+
+        history: list[NavPoint] = []
+        for item in trend:
+            ts_ms = item.get("x")
+            nav = item.get("y")
+            if not isinstance(ts_ms, int | float) or nav is None:
+                continue
+            nav_date = datetime.fromtimestamp(ts_ms / 1000, tz=_CN_TZ).date()
+            if start_date and nav_date < start_date:
+                continue
+            history.append(NavPoint(nav=float(nav), date=nav_date))
+        return history
+
     async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
         results = await asyncio.gather(
             *[self.fetch_single(a) for a in assets],

@@ -23,6 +23,7 @@ Simple flat tables — no JOINs, no dimension tables, no star schema.
 | `fx_rates`           | Foreign exchange rates (base_currency, quote_currency, rate, fetched_at)  |
 | `gold_supply_demand` | Gold supply/demand quarterly data (year, quarter, all metrics)            |
 | `funds`              | Fund metadata (fund_code, fund_name, fund_type, extra JSONB)              |
+| `etf_premium_history` | ETF daily close/NAV premium-discount records (etf_code, trade_date, rate) |
 
 User watchlist 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
 
@@ -175,6 +176,9 @@ python run.py market detail 510300
 # Update fund data
 python run.py market update
 python run.py market update -t ETF -f
+
+# Update and persist ETF premium/discount history
+python run.py market premium
 ```
 
 ### Watchlist Service
@@ -232,6 +236,7 @@ All Store classes follow the same pattern:
 - `ExchangeRateStore` - Flat table `fx_rates`
 - `GoldSupplyDemandStore` - Flat table `gold_supply_demand`
 - `FundStore` - Flat table `funds`
+- `ETFPremiumStore` - Flat table `etf_premium_history`
 
 ## DI Container
 

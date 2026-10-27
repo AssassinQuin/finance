@@ -19,6 +19,7 @@ from .storage import FileStorage
 if TYPE_CHECKING:
     from ..core.stores.asset_master import AssetMasterStore
     from ..services.asset_search_service import AssetSearchService
+    from ..services.etf_premium_service import ETFPremiumService
     from ..services.fcpi_service import FCPIService
     from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
@@ -53,6 +54,7 @@ class Container:
         self._forex_service: ForexService | None = None
         self._gpr_service: GPRService | None = None
         self._fcpi_service: FCPIService | None = None
+        self._etf_premium_service: ETFPremiumService | None = None
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
         self._asset_master_store: AssetMasterStore | None = None
@@ -203,6 +205,27 @@ class Container:
                 fcpi_scraper=FCPIScraper(),
             )
         return self._fcpi_service
+
+    @property
+    def etf_premium_service(self) -> ETFPremiumService:
+        if self._etf_premium_service is None:
+            from ..core.stores.etf_premium import ETFPremiumStore
+            from ..services.etf_premium_service import ETFPremiumService
+            from ..services.scrapers.etf_premium_scraper import ETFPremiumScraper
+            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
+
+            fund_nav_source = FundNavQuoteSource(
+                http_client=self.http_client,
+                config=self._config,
+            )
+            self._etf_premium_service = ETFPremiumService(
+                store=ETFPremiumStore(),
+                scraper=ETFPremiumScraper(
+                    http_client=self.http_client,
+                    fund_nav_source=fund_nav_source,
+                ),
+            )
+        return self._etf_premium_service
 
     @property
     def fund_service(self) -> FundService:

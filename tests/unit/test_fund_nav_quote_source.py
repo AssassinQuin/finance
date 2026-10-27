@@ -115,3 +115,16 @@ class TestFetchBaseNav:
         """HTML 错误页(无 Data_netWorthTrend) 返回 None。"""
         src, _ = _make_source(HTML_ERROR)
         assert await src.fetch_base_nav(_fund_asset()) is None
+
+
+class TestFetchNavHistory:
+    async def test_returns_full_history_with_cn_dates(self):
+        """返回完整净值历史，日期按中国市场时区解析。"""
+        src, _ = _make_source(PINGZHONGDATA_OK)
+
+        history = await src.fetch_nav_history(_fund_asset(), start_date=date(2026, 7, 1))
+
+        assert history == [
+            NavPoint(nav=1.3770, date=date(2026, 7, 18)),
+            NavPoint(nav=1.3769, date=date(2026, 7, 20)),
+        ]

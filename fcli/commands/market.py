@@ -1,11 +1,14 @@
 """Market command - fund search and detail."""
 
+from datetime import date
 from typing import Annotated
 
 import typer
+from rich.console import Console
+from rich.table import Table
 
 from ..core.container import container
-from ..core.models import Fund
+from ..core.models import ETFPremiumHistory, Fund
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
 from .search import _parse_asset_types, _search
@@ -89,6 +92,27 @@ def detail(
 
 
 @app.command()
+def premium(
+    codes: Annotated[
+        list[str] | None,
+        typer.Argument(help="ETF 代码，可空格分隔；默认 159659 + 159612"),
+    ] = None,
+    since: Annotated[str | None, typer.Option("--since", help="开始日期 YYYY-MM-DD，默认今年1月1日")] = None,
+):
+    """更新并保存 ETF 折溢价历史
+
+    示例:
+        fcli market premium
+        fcli market premium 159659 159612 --since 2026-01-01
+    """
+    ConsolePresenter.print_info("正在获取 ETF 折溢价历史...")
+    start_date = date.fromisoformat(since) if since else None
+    records = run_command(_update_premium_history(codes, start_date), "更新 ETF 折溢价失败")
+    saved = bool(container.etf_premium_service.last_save_succeeded)
+    _print_premium_table(records, saved=saved)
+
+
+@app.command()
 def update(
     type: Annotated[str | None, typer.Option("--type", "-t", help="基金类型 (INDEX/ETF/FUND)")] = None,
     force: Annotated[bool, typer.Option("--force", "-f", help="强制更新")] = False,
@@ -117,3 +141,40 @@ async def _get_fund_detail(code: str) -> Fund | None:
 async def _update_fund_data(type: str | None, force: bool) -> int:
     async with container.session():
         return await container.fund_service.update_fund_data(type, force=force)
+
+
+async def _update_premium_history(codes: list[str] | None, since: date | None) -> list[ETFPremiumHistory]:
+    async with container.session():
+        return await container.etf_premium_service.update_history(codes, start_date=since)
+
+
+def _print_premium_table(records: list[ETFPremiumHistory], *, saved: bool = True) -> None:
+    """Print the most recent records returned by a premium-history update."""
+    if not records:
+        ConsolePresenter.print_warning("未获取到 ETF 折溢价记录")
+        return
+
+    table = Table(title="ETF 折溢价历史")
+    table.add_column("代码", style="green")
+    table.add_column("名称")
+    table.add_column("日期", justify="center")
+    table.add_column("收盘价", justify="right")
+    table.add_column("单位净值", justify="right")
+    table.add_column("折溢价率", justify="right")
+
+    for record in records[-30:]:
+        rate_color = "red" if record.premium_rate > 0 else "green"
+        table.add_row(
+            record.etf_code,
+            record.etf_name,
+            record.trade_date.isoformat(),
+            f"{record.close_price:.4f}",
+            f"{record.nav:.4f}",
+            f"[{rate_color}]{record.premium_rate:+.2f}%[/{rate_color}]",
+        )
+
+    Console().print(table)
+    if saved:
+        ConsolePresenter.print_success(f"已获取 {len(records)} 条记录并写入数据库")
+    else:
+        ConsolePresenter.print_warning(f"已获取 {len(records)} 条记录，但数据库写入不完整")
