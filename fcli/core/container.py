@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from ..services.quote_service import QuoteService
     from ..services.scrapers.akshare_scraper import AkShareScraper
     from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
+    from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
     from ..services.watchlist_service import WatchlistService
 
 
@@ -54,6 +55,7 @@ class Container:
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
         self._assets_store: AssetsStore | None = None
+        self._fund_nav_source: FundNavQuoteSource | None = None
         self._akshare_scraper: AkShareScraper | None = None
         self._eastmoney_suggest_source: EastmoneySuggestSource | None = None
         self._asset_search_service: AssetSearchService | None = None
@@ -92,23 +94,17 @@ class Container:
             from ..services.quote_registry import SourceRegistry
             from ..services.quote_service import QuoteService
             from ..services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
-            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
+            from ..services.scrapers.etf88_estimate_source import Etf88EstimateSource
             from ..services.scrapers.sina_quote_source import SinaQuoteSource
 
-            sina_source = SinaQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
-            eastmoney_source = EastmoneyQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
-            fund_source = FundNavQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
+            fund_source = self.fund_nav_source
             registry = SourceRegistry(
-                sources=[eastmoney_source, sina_source, fund_source],
+                sources=[
+                    EastmoneyQuoteSource(http_client=self.http_client, config=self._config),
+                    SinaQuoteSource(http_client=self.http_client, config=self._config),
+                    Etf88EstimateSource(http_client=self.http_client, config=self._config),
+                    fund_source,
+                ],
                 priority=self._config.datasource.quote_priority,
             )
             self._quote_service = QuoteService(
@@ -182,17 +178,13 @@ class Container:
             from ..core.stores.etf_premium import ETFPremiumStore
             from ..services.etf_premium_service import ETFPremiumService
             from ..services.scrapers.etf_premium_scraper import ETFPremiumScraper
-            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
 
-            fund_nav_source = FundNavQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
+            # 复用 quote_service 链上的 fund_nav 实例（fetch_base_nav 依赖保全）
             self._etf_premium_service = ETFPremiumService(
                 store=ETFPremiumStore(),
                 scraper=ETFPremiumScraper(
                     http_client=self.http_client,
-                    fund_nav_source=fund_nav_source,
+                    fund_nav_source=self.fund_nav_source,
                 ),
             )
         return self._etf_premium_service
@@ -225,6 +217,18 @@ class Container:
                 asset_search_service=self.asset_search_service,
             )
         return self._watchlist_service
+
+    @property
+    def fund_nav_source(self) -> FundNavQuoteSource:
+        """共享的基金净值源实例（quote_service 注册表与 etf_premium_service 共用）。"""
+        if self._fund_nav_source is None:
+            from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
+
+            self._fund_nav_source = FundNavQuoteSource(
+                http_client=self.http_client,
+                config=self._config,
+            )
+        return self._fund_nav_source
 
     @property
     def assets_store(self) -> AssetsStore:

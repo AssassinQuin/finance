@@ -6,15 +6,15 @@ from fcli.core.models import AssetType, DataKind, Market, Quote
 
 
 def _quote(**kw) -> Quote:
-    base = dict(
-        code="510300",
-        name="沪深300ETF",
-        price=4.0,
-        change_percent=1.0,
-        update_time=datetime(2026, 10, 30, 14, 0),
-        market=Market.CN,
-        type=AssetType.FUND,
-    )
+    base = {
+        "code": "510300",
+        "name": "沪深300ETF",
+        "price": 4.0,
+        "change_percent": 1.0,
+        "update_time": datetime(2026, 10, 30, 14, 0),
+        "market": Market.CN,
+        "type": AssetType.FUND,
+    }
     base.update(kw)
     return Quote(**base)
 
