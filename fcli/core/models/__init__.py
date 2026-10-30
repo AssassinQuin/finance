@@ -2,7 +2,7 @@
 
 from .asset import Asset, ExchangeRate, Quote
 from .asset_master import AssetMaster
-from .base import AssetType, Market
+from .base import AssetType, DataKind, Market
 from .etf_premium import ETFPremiumHistory
 from .fund import FundType, InvestType
 from .gold import GOLD_COUNTRY_CODES, GoldReserve
@@ -12,6 +12,7 @@ __all__ = [
     # Base types
     "Market",
     "AssetType",
+    "DataKind",
     # Asset models
     "Asset",
     "Quote",

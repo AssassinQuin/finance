@@ -23,6 +23,14 @@ class AssetType(str, Enum):
     GOLD = "GOLD"
 
 
+class DataKind(str, Enum):
+    """行情数据种类（估值≠净值）。"""
+
+    REALTIME = "realtime"  # 场内实时行情
+    ESTIMATE = "estimate"  # 盘中估算估值（带溯源元数据）
+    DAILY_NAV = "daily_nav"  # 日净值（非实时）
+
+
 SOURCE_PBOC = "PBOC"
 SOURCE_SAFE = "SAFE"
 SOURCE_IMF = "IMF"

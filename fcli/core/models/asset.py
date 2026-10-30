@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from .base import AssetType, Market
+from .base import AssetType, DataKind, Market
 
 
 class Asset(BaseModel):
@@ -30,6 +30,7 @@ class Quote(BaseModel):
     update_time: datetime  # 使用 datetime 类型，在展示层格式化
     market: Market
     type: AssetType
+    data_kind: DataKind = DataKind.REALTIME
     currency: str | None = None
     high: float | None = None
     low: float | None = None
