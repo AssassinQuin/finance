@@ -340,6 +340,21 @@ class GoldDataSource(BaseSettings):
     )
 
 
+class Etf88DataSource(BaseSettings):
+    """易天富估算估值源配置（非官方接口）."""
+
+    guzhi_url: str = Field(
+        default="https://www.etf88.com/fundcode/getfundguzhi",
+        description="易天富基金估算估值接口",
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ENV_PATH,
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
 class DataSourceConfig(BaseSettings):
     """统一数据源配置"""
 
@@ -348,9 +363,13 @@ class DataSourceConfig(BaseSettings):
     fund: FundDataSource = Field(default_factory=FundDataSource)
     forex: ForexDataSource = Field(default_factory=ForexDataSource)
     gold: GoldDataSource = Field(default_factory=GoldDataSource)
+    etf88: Etf88DataSource = Field(default_factory=Etf88DataSource)
 
     # 数据源优先级
-    quote_priority: list[str] = Field(default=["eastmoney", "sina", "yahoo"], description="行情数据源优先级")
+    quote_priority: list[str] = Field(
+        default=["eastmoney", "sina", "etf88", "fund_nav"],
+        description="行情数据源优先级（股票源 → 估值源 → 净值源）",
+    )
     forex_priority: list[str] = Field(default=["frankfurter", "exchangerate"], description="汇率数据源优先级")
     gold_priority: list[str] = Field(default=["fred", "imf"], description="黄金数据源优先级")
 
@@ -409,4 +428,5 @@ __all__ = [
     "FundDataSource",
     "ForexDataSource",
     "GoldDataSource",
+    "Etf88DataSource",
 ]
