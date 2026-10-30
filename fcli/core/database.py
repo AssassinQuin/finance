@@ -105,7 +105,7 @@ class Database:
                 async with cls._pool.acquire() as conn:
                     await conn.fetchval("SELECT 1")
 
-                logger.info(f"PostgreSQL connected: {cfg.db.host}:{cfg.db.port}/{cfg.db.database}")
+                logger.debug(f"PostgreSQL connected: {cfg.db.host}:{cfg.db.port}/{cfg.db.database}")
                 return True
             except Exception as e:
                 cls._enabled = False
@@ -143,7 +143,7 @@ class Database:
             await cls._pool.close()
             cls._pool = None
             cls._enabled = False
-            logger.info("PostgreSQL connection pool closed")
+            logger.debug("PostgreSQL connection pool closed")
 
     @classmethod
     async def execute(cls, sql: str, *args) -> int:

@@ -1,19 +1,26 @@
-"""结构化日志工具
+"""统一日志（V5.1 重构）
 
-支持 JSON 格式输出，记录关键操作信息。
+单点装配：root logger + RichHandler（rich 已是项目依赖，与终端表格同风格）。
+StructuredLogger 保留为门面（info/warning/error/debug/exception/timed 签名不变，
+全部调用点零改动），内部只做 LogContext → message 尾部 key=value 渲染。
+
+级别优先级：FCLI_LOG_LEVEL 环境变量 > Settings.log_level > INFO。
 """
 
-import json
 import logging
-import sys
+import os
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-# 默认日志格式
-DEFAULT_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+from rich.logging import RichHandler
+
+# 默认日志格式（RichHandler 自带时间/级别/名字渲染，message 保持简洁）
+DEFAULT_FORMAT = "%(message)s"
+
+_CONFIGURED = False
 
 
 @dataclass
@@ -29,70 +36,83 @@ class LogContext:
     error: str | None = None
     extra: dict[str, Any] | None = None
 
+    def to_kv(self) -> str:
+        """渲染为 `k=v k=v` 键值串（排除 operation，它已体现在 message 里）。"""
+        parts: list[str] = []
+        if self.market:
+            parts.append(f"market={self.market}")
+        if self.code:
+            parts.append(f"code={self.code}")
+        if self.source:
+            parts.append(f"source={self.source}")
+        if self.cache_hit is not None:
+            parts.append(f"cache_hit={self.cache_hit}")
+        if self.duration_ms is not None:
+            parts.append(f"duration_ms={round(self.duration_ms, 2)}")
+        if self.error:
+            parts.append(f"error={self.error}")
+        if self.extra:
+            parts.extend(f"{k}={v}" for k, v in self.extra.items())
+        return " ".join(parts)
+
+    # 兼容旧字段名（to_dict 曾被外部用于 JSON 渲染）
     def to_dict(self) -> dict[str, Any]:
         result = {"operation": self.operation, "timestamp": datetime.now().isoformat()}
-        if self.market:
-            result["market"] = self.market
-        if self.code:
-            result["code"] = self.code
-        if self.source:
-            result["source"] = self.source
-        if self.cache_hit is not None:
-            result["cache_hit"] = self.cache_hit
-        if self.duration_ms is not None:
-            result["duration_ms"] = round(self.duration_ms, 2)
-        if self.error:
-            result["error"] = self.error
-        if self.extra:
-            result.update(self.extra)
+        kv = self.to_kv()
+        if kv:
+            result["context"] = kv
         return result
 
 
-class StructuredFormatter(logging.Formatter):
-    """结构化日志格式化器"""
+def _resolve_level() -> int:
+    level_str = os.environ.get("FCLI_LOG_LEVEL", "").upper()
+    if not level_str:
+        try:
+            from ..core.config import config
 
-    def format(self, record: logging.LogRecord) -> str:
-        # 如果有 context 属性，使用 JSON 格式
-        if hasattr(record, "context") and isinstance(record.context, LogContext):
-            data = record.context.to_dict()
-            data["level"] = record.levelname
-            data["logger"] = record.name
-            data["message"] = record.getMessage()
-            return json.dumps(data, ensure_ascii=False)
+            level_str = config.log_level.upper()
+        except Exception:
+            level_str = "INFO"
+    return getattr(logging, level_str, logging.INFO)
 
-        # 否则使用默认格式
-        return super().format(record)
+
+def configure_logging() -> None:
+    """单点装配 root logger + RichHandler（幂等）。"""
+    global _CONFIGURED
+    if _CONFIGURED:
+        return
+    handler = RichHandler(
+        rich_tracebacks=True,
+        show_path=False,
+        markup=False,
+    )
+    handler.setFormatter(logging.Formatter(DEFAULT_FORMAT))
+    root = logging.getLogger()
+    root.setLevel(_resolve_level())
+    root.addHandler(handler)
+    _CONFIGURED = True
 
 
 class StructuredLogger:
-    """结构化日志器"""
-
-    _default_level: int | None = None
-
-    @classmethod
-    def _resolve_level(cls) -> int:
-        if cls._default_level is None:
-            import os
-
-            level_str = os.environ.get("FCLI_LOG_LEVEL", "INFO").upper()
-            cls._default_level = getattr(logging, level_str, logging.INFO)
-        return cls._default_level
+    """结构化日志门面 —— 全部走 root 单 sink。"""
 
     def __init__(self, name: str, level: int | None = None):
+        configure_logging()
         self.logger = logging.getLogger(name)
-        self.logger.setLevel(level or self._resolve_level())
+        if level is not None:
+            self.logger.setLevel(level)
 
-        # 避免重复添加 handler
-        if not self.logger.handlers:
-            handler = logging.StreamHandler(sys.stdout)
-            handler.setFormatter(StructuredFormatter(DEFAULT_FORMAT))
-            self.logger.addHandler(handler)
+    def _render(self, message: str, context: LogContext | None) -> str:
+        if context is None:
+            return message
+        kv = context.to_kv()
+        return f"{message} | {kv}" if kv else message
 
     def _log(self, level: int, message: str, *args, context: LogContext | None = None, **kwargs):
-        if level < self.logger.level:
-            return
-        extra = {"context": context} if context else {}
-        self.logger.log(level, message, *args, extra=extra, **kwargs)
+        rendered = self._render(message, context)
+        if args:  # 允许常规 % 格式化参数
+            rendered = rendered % args
+        self.logger.log(level, rendered, **kwargs)
 
     def info(self, message: str, *args, context: LogContext | None = None):
         self._log(logging.INFO, message, *args, context=context)
@@ -107,7 +127,7 @@ class StructuredLogger:
         self._log(logging.DEBUG, message, *args, context=context)
 
     def exception(self, message: str, *args, context: LogContext | None = None):
-        self._log(logging.ERROR, message, *args, context=context)
+        self.logger.exception(self._render(message, context), *args)
 
     @contextmanager
     def timed(self, operation: str, **context_kwargs):

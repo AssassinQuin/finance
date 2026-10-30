@@ -274,7 +274,6 @@ class TestStructuredLogging:
             svc, _, _ = _make_service()
             await svc._save_quote(_quote("003376", 1.37, "daily_nav"), "fund_nav")
 
-        record = caplog.records[-1]
-        assert record.getMessage() == "Quote fetched"  # 修复前：TypeError
-        assert getattr(record, "context", None) is not None
-        assert record.context.code == "003376"
+        msg = caplog.records[-1].getMessage()
+        assert msg.startswith("Quote fetched")  # 修复前：TypeError
+        assert "code=003376" in msg  # 统一日志后：kv 渲染进 message
