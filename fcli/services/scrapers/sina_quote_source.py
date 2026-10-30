@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ...core.models import Asset, Market, Quote
 
+from ...core.code_mapper import code_mapper
 from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models.base import Market
+from ...core.models import Asset
+from ...core.models.base import AssetType, Market
 from ...infra.http_client import HttpClient
 from ...utils.calc import calc_change_percent
 from ...utils.logger import quote_logger as logger
@@ -45,6 +47,12 @@ class SinaQuoteSource(QuoteSourceABC):
     @property
     def name(self) -> str:
         return "sina"
+
+    async def supports(self, asset: Asset) -> bool:
+        """场内资产（含 ETF/LOF）走股票行情；场外基金不支持。"""
+        if asset.type != AssetType.FUND:
+            return True
+        return code_mapper.is_likely_listed(asset.code)
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
         quotes = await self.fetch_all([asset])

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models import Asset, Market, Quote
+from ...core.models import Asset, AssetType, DataKind, Market, Quote
 from ...infra.http_client import HttpClient
 from ...utils.logger import quote_logger as logger
 from ...utils.time_util import now_for_market, utcnow
@@ -39,6 +39,8 @@ class FundNavQuoteSource(QuoteSourceABC):
 
     DATA_TYPE = "daily_nav"
 
+    data_kinds = {DataKind.DAILY_NAV}
+
     def __init__(self, http_client: HttpClient, config: Settings):
         self._http_client = http_client
         self._config = config
@@ -46,6 +48,9 @@ class FundNavQuoteSource(QuoteSourceABC):
     @property
     def name(self) -> str:
         return "fund_nav"
+
+    async def supports(self, asset: Asset) -> bool:
+        return asset.type == AssetType.FUND
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
         url = self._config.datasource.fund.nav_api_url.format(code=asset.code)

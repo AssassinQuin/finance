@@ -5,7 +5,7 @@ import asyncio
 from ...core.code_mapper import code_mapper
 from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models import Asset, Quote
+from ...core.models import Asset, AssetType, Quote
 from ...infra.http_client import HttpClient
 from ...utils.calc import calc_change_percent
 from ...utils.time_util import utcnow
@@ -21,6 +21,12 @@ class EastmoneyQuoteSource(QuoteSourceABC):
     @property
     def name(self) -> str:
         return "eastmoney"
+
+    async def supports(self, asset: Asset) -> bool:
+        """场内资产（含 ETF/LOF）走股票行情；场外基金不支持。"""
+        if asset.type != AssetType.FUND:
+            return True
+        return code_mapper.is_likely_listed(asset.code)
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
         secid = code_mapper.to_eastmoney_secid(asset.api_code, asset.market)
