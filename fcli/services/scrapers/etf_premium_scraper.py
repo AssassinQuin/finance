@@ -5,14 +5,22 @@ from datetime import date
 from fcli.core.code_mapper import code_mapper
 from fcli.core.models.asset import Asset, Market
 from fcli.core.models.etf_premium import ETFPremiumHistory
+from fcli.utils.logger import get_logger
 
 from .fund_nav_quote_source import FundNavQuoteSource
 
+logger = get_logger(__name__)
+
 
 class ETFPremiumScraper:
-    """Build ETF premium/discount records from Eastmoney daily klines and fund NAV history."""
+    """Build ETF premium/discount records from daily klines and fund NAV history.
+
+    K 线双源：东财（主）→ 腾讯 fqkline（回退，东财限流/拒绝时自动切换）。
+    一律取不复权收盘价对齐真实净值（前复权在有分红时会使溢价率失真）。
+    """
 
     KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+    TENCENT_KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
 
     def __init__(self, http_client, fund_nav_source: FundNavQuoteSource):
         self._http_client = http_client
@@ -56,6 +64,20 @@ class ETFPremiumScraper:
         begin_date: date,
         end_date: date,
     ) -> tuple[str, dict[date, float]]:
+        try:
+            return await self._fetch_daily_close_eastmoney(code, asset, begin_date, end_date)
+        except Exception as exc:
+            # 东财限流/拒绝 → 腾讯回退（R12：留痕不静默）
+            logger.warning(f"eastmoney kline failed for {code} ({exc}); falling back to tencent")
+            return await self._fetch_daily_close_tencent(code, asset, begin_date, end_date)
+
+    async def _fetch_daily_close_eastmoney(
+        self,
+        code: str,
+        asset: Asset,
+        begin_date: date,
+        end_date: date,
+    ) -> tuple[str, dict[date, float]]:
         secid = code_mapper.to_eastmoney_secid(asset.api_code, asset.market)
         data = await self._http_client.fetch(
             self.KLINE_URL,
@@ -64,7 +86,7 @@ class ETFPremiumScraper:
                 "fields1": "f1,f2,f3",
                 "fields2": "f51,f53",
                 "klt": "101",
-                "fqt": "1",
+                "fqt": "0",  # 不复权：对齐真实净值
                 "beg": begin_date.strftime("%Y%m%d"),
                 "end": end_date.strftime("%Y%m%d"),
             },
@@ -86,6 +108,45 @@ class ETFPremiumScraper:
                 raise RuntimeError(f"Eastmoney kline row invalid for {code}: {row}") from exc
             prices[trade_date] = close_price
         return name, prices
+
+    async def _fetch_daily_close_tencent(
+        self,
+        code: str,
+        asset: Asset,
+        begin_date: date,
+        end_date: date,
+    ) -> tuple[str, dict[date, float]]:
+        """腾讯 fqkline 日 K（不复权，条数上限 1200 覆盖 5 年）。"""
+        symbol = self._tencent_symbol(asset)
+        param = f"{symbol},day,{begin_date.isoformat()},{end_date.isoformat()},1200,"  # 末段留空 = 不复权
+        data = await self._http_client.fetch(self.TENCENT_KLINE_URL, params={"param": param})
+        if not isinstance(data, dict) or data.get("code") != 0:
+            raise RuntimeError(f"Tencent kline response invalid for {code}")
+        per_symbol = (data.get("data") or {}).get(symbol) or {}
+        rows = per_symbol.get("day") or []
+        name = code  # 腾讯响应不含简洁名，名称由 NAV 对齐记录回填
+        prices: dict[date, float] = {}
+        for row in rows:
+            # [date, open, close, high, low, volume]
+            if not isinstance(row, list) or len(row) < 3:
+                continue
+            try:
+                trade_date = date.fromisoformat(str(row[0]))
+                close_price = float(row[2])
+            except ValueError:
+                continue
+            if close_price > 0:
+                prices[trade_date] = close_price
+        if not prices:
+            raise RuntimeError(f"Tencent kline empty for {code}")
+        return name, prices
+
+    @staticmethod
+    def _tencent_symbol(asset: Asset) -> str:
+        """Asset → 腾讯代码（sz159612 / sh510300）。"""
+        market = code_mapper.infer_market(asset.code) or asset.market
+        prefix = "sh" if market in (Market.CN,) and str(asset.code).startswith(("5", "6")) else "sz"
+        return f"{prefix}{asset.code}"
 
     @staticmethod
     def _build_asset(code: str) -> Asset:
