@@ -88,6 +88,7 @@ class FundNavQuoteSource(QuoteSourceABC):
             update_time=update_time,
             market=asset.market,
             type=asset.type,
+            data_kind=DataKind.DAILY_NAV,
             extra={"data_type": self.DATA_TYPE},
         )
 

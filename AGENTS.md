@@ -65,6 +65,19 @@ asset_type = code_mapper.infer_type(code)
 
 All code↔api_code/secid conversions are handled in one place, avoiding scattered mapping logic.
 
+### Quote Source Architecture (V5.1)
+
+行情源走「能力声明 + 注册表 + 通用路由」（spec: `docs/superpowers/specs/2026-10-30-quote-source-registry-design.md`）：
+
+```python
+# 每个源声明 supports(asset) + validate(quote) + data_kinds
+# SourceRegistry 按配置 quote_priority（默认 eastmoney→sina→etf88→fund_nav）过滤 supports 得候选链
+# QuoteService 纯编排：缓存 → 候选链 → 逐源 fetch → validate → 落链；schema 连续失败≥3 次 error 告警
+# Quote.data_kind: realtime / estimate（盘中估算）/ daily_nav（日净值）
+```
+
+新增源 = 1 个 QuoteSourceABC 子类 + container 注册 1 行 + `quote_priority` 插 1 个名字。
+
 ## CLI Commands
 
 ### Command Structure
@@ -344,7 +357,8 @@ fcli/
 ├── services/
 │   ├── asset_search_service.py # 资产搜索（asset_master + eastmoney suggest）
 │   ├── etf_premium_service.py  # ETF 折溢价
-│   ├── quote_service.py       # Quote service
+│   ├── quote_registry.py       # SourceRegistry（源能力声明 + 优先序候选链）
+│   ├── quote_service.py       # Quote 编排器（缓存→候选链→validate→落链）
 │   ├── gold_reserve_service.py
 │   ├── gold_supply_demand_service.py
 │   ├── forex_service.py       # Forex service
@@ -354,6 +368,7 @@ fcli/
 │       ├── base.py            # BaseScraper[T], ScraperResult[T]
 │       ├── akshare_scraper.py # A-stock (Akshare)
 │       ├── eastmoney_suggest_source.py # 东财搜索建议（asset search 用）
+│       ├── etf88_estimate_source.py # 易天富盘中估算估值（ESTIMATE，非官方）
 │       ├── etf_premium_scraper.py # ETF 折溢价抓取
 │       ├── fund_scraper.py    # Fund data (Akshare)
 │       ├── fund_nav_quote_source.py # Fund NAV quote source

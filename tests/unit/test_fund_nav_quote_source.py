@@ -128,3 +128,29 @@ class TestFetchNavHistory:
             NavPoint(nav=1.3770, date=date(2026, 7, 18)),
             NavPoint(nav=1.3769, date=date(2026, 7, 20)),
         ]
+
+
+class TestDataKindEmission:
+    async def test_fetch_single_emits_daily_nav_data_kind(
+        self,
+    ):
+        """fund_nav 产出的 Quote 必须带 data_kind=DAILY_NAV（状态列/TTL 依据）。"""
+        from unittest.mock import AsyncMock, MagicMock
+
+        from fcli.core.models import AssetType, DataKind, Market
+        from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource
+
+        src = FundNavQuoteSource.__new__(FundNavQuoteSource)
+        src._http_client = MagicMock()
+        trend = (
+            'var fS_name = "广发中债7-10年国开债指数A"; '
+            'var Data_netWorthTrend = [{"x":1793203200000,"y":1.4023,"equityReturn":0.12}];'
+        )
+        src._http_client.fetch = AsyncMock(return_value=trend)
+        src._config = MagicMock()
+        src._config.datasource.fund.nav_api_url = "https://fund.eastmoney.com/pingzhongdata/{code}.js"
+
+        asset = Asset(code="003376", api_code="of003376", name="广发中债", market=Market.CN, type=AssetType.FUND)
+        q = await src.fetch_single(asset)
+        assert q is not None
+        assert q.data_kind is DataKind.DAILY_NAV

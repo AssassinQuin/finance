@@ -1,16 +1,16 @@
-"""QuotePresenter 状态列测试 — 区分实时价与日净值。"""
+"""QuotePresenter 状态列测试 — 区分实时价/盘中估值/日净值（data_kind）。"""
 
 from datetime import datetime
 from io import StringIO
 
 from rich.console import Console
 
-from fcli.core.models import AssetType, Market, Quote
+from fcli.core.models import AssetType, DataKind, Market, Quote
 from fcli.utils import quote_presenter
 from fcli.utils.quote_presenter import QuotePresenter
 
 
-def _quote(code: str, price: float, data_type: str | None = None) -> Quote:
+def _quote(code: str, price: float, data_kind: DataKind = DataKind.REALTIME) -> Quote:
     return Quote(
         code=code,
         name=code,
@@ -19,7 +19,7 @@ def _quote(code: str, price: float, data_type: str | None = None) -> Quote:
         update_time=datetime(2026, 7, 21),
         market=Market.CN,
         type=AssetType.FUND,
-        extra={"data_type": data_type} if data_type else {},
+        data_kind=data_kind,
     )
 
 
@@ -37,12 +37,16 @@ def _capture(quotes: list[Quote]) -> str:
 
 class TestGetStatusDisplay:
     def test_daily_nav_shows_jingzhi(self):
-        text, _ = QuotePresenter._get_status_display("daily_nav")
+        text, _ = QuotePresenter._get_status_display(DataKind.DAILY_NAV)
         assert text == "净值"
 
-    def test_realtime_and_none_default_shows_shishi(self):
-        assert QuotePresenter._get_status_display(None)[0] == "实时"
-        assert QuotePresenter._get_status_display("realtime")[0] == "实时"
+    def test_estimate_shows_guzhi(self):
+        """估算值标注「估值」，不得冒充实时或净值。"""
+        text, _ = QuotePresenter._get_status_display(DataKind.ESTIMATE)
+        assert text == "估值"
+
+    def test_realtime_shows_shishi(self):
+        assert QuotePresenter._get_status_display(DataKind.REALTIME)[0] == "实时"
 
 
 class TestStatusColumn:
@@ -51,11 +55,19 @@ class TestStatusColumn:
         assert "状态" in out
 
     def test_nav_quote_marked_jingzhi(self):
-        out = _capture([_quote("003376", 1.37, "daily_nav")])
+        out = _capture([_quote("003376", 1.37, DataKind.DAILY_NAV)])
         assert "净值" in out
         assert "实时" not in out
+        assert "估值" not in out
 
     def test_realtime_quote_marked_shishi(self):
-        out = _capture([_quote("159612", 19.8)])  # 无 data_type → 实时
+        out = _capture([_quote("159612", 19.8)])
         assert "实时" in out
+        assert "净值" not in out
+
+    def test_estimate_quote_marked_guzhi(self):
+        """Review Focus（spec §3.5）：估算值可见标注。"""
+        out = _capture([_quote("007605", 1.627, DataKind.ESTIMATE)])
+        assert "估值" in out
+        assert "实时" not in out
         assert "净值" not in out

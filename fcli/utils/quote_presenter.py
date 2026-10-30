@@ -1,7 +1,7 @@
 from rich import box
 from rich.table import Table
 
-from ..core.models import Asset, Quote
+from ..core.models import Asset, DataKind, Quote
 from .base_presenter import BasePresenter, console
 from .time_util import DATETIME_FORMAT
 
@@ -53,7 +53,7 @@ class QuotePresenter(BasePresenter):
 
             market_cn = QuotePresenter._get_market_display(quote.market.value)
             type_cn, type_color = QuotePresenter._get_type_display(quote.type.value)
-            status_text, status_style = QuotePresenter._get_status_display(quote.extra.get("data_type"))
+            status_text, status_style = QuotePresenter._get_status_display(quote.data_kind)
 
             table.add_row(
                 str(i),
@@ -69,12 +69,14 @@ class QuotePresenter(BasePresenter):
         console.print(table)
 
     @staticmethod
-    def _get_status_display(data_type: str | None) -> tuple[str, str]:
-        """根据 quote.extra 的 data_type 返回状态文字与 rich style。
+    def _get_status_display(data_kind: DataKind) -> tuple[str, str]:
+        """根据 quote.data_kind 返回状态文字与 rich style。
 
-        daily_nav(日净值) 标注「净值」; 其余(实时价)显示「实时」。
+        估值（盘中估算，非官方）标注「估值」；净值（日频）标注「净值」；实时价显示「实时」。
         """
-        if data_type == "daily_nav":
+        if data_kind is DataKind.ESTIMATE:
+            return "估值", "yellow"
+        if data_kind is DataKind.DAILY_NAV:
             return "净值", "dim"
         return "实时", "white"
 

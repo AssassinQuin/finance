@@ -159,7 +159,7 @@ fcli                              # 默认 = 查询自选行情
 │  BaseScraper[T] → AkshareScraper | IMFScraper | WGCScraper |           │
 │  FundScraper | RIAScraper | ETFPremiumScraper                            │
 │  QuoteSourceABC → SinaQuoteSource | EastmoneyQuoteSource |              │
-│                   FundNavQuoteSource                                      │
+│                   Etf88EstimateSource | FundNavQuoteSource               │
 │  ForexSourceABC → ExchangeRateSource | FrankfurterSource                │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
