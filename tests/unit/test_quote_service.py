@@ -260,3 +260,21 @@ class TestGroupPartialPreservation:
             quotes = await svc.fetch_all([_asset("159612"), _asset("163806")])
         assert {q.code for q in quotes} == {"159612"}  # 源1 结果保留
         assert log_mock.error.called  # R12：异常显性化
+
+
+class TestStructuredLogging:
+    async def test_quote_fetched_log_renders_context(self, caplog, monkeypatch):
+        """[hotfix] LogContext 必须走 context= 关键字；位置参数触发 % 格式化 TypeError。"""
+        import logging as std_logging
+
+        from fcli.utils.logger import quote_logger as real_logger
+
+        monkeypatch.setattr("fcli.services.quote_service.logger", real_logger)
+        with caplog.at_level(std_logging.INFO, logger="fcli.quote"):
+            svc, _, _ = _make_service()
+            await svc._save_quote(_quote("003376", 1.37, "daily_nav"), "fund_nav")
+
+        record = caplog.records[-1]
+        assert record.getMessage() == "Quote fetched"  # 修复前：TypeError
+        assert getattr(record, "context", None) is not None
+        assert record.context.code == "003376"

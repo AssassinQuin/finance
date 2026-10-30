@@ -182,7 +182,7 @@ class QuoteService:
         in_trading = is_trading_hours(asset.market)
         logger.debug(
             "Cache hit (trading hours)" if in_trading else "Cache hit (non-trading hours)",
-            LogContext(operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True),
+            context=LogContext(operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True),
         )
 
     async def _save_quote(self, quote: Quote, source_name: str) -> Quote:
@@ -194,7 +194,7 @@ class QuoteService:
         await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
         logger.info(
             "Quote fetched",
-            LogContext(
+            context=LogContext(
                 operation="fetch_quote",
                 code=quote.code,
                 market=quote.market.value,
