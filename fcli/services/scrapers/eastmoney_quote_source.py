@@ -9,6 +9,7 @@ from ...core.models import Asset, AssetType, Quote
 from ...core.models.base import Market
 from ...infra.http_client import HttpClient
 from ...utils.calc import calc_change_percent
+from ...utils.logger import quote_logger as logger
 from ...utils.time_util import utcnow
 
 
@@ -83,6 +84,8 @@ class EastmoneyQuoteSource(QuoteSourceABC):
         for r in results:
             if isinstance(r, list):
                 quotes.extend(r)
+            elif isinstance(r, Exception):
+                logger.warning(f"eastmoney batch task failed: {r}")
         return quotes
 
     async def _fetch_singles(self, assets: list[Asset]) -> list[Quote]:
@@ -90,7 +93,13 @@ class EastmoneyQuoteSource(QuoteSourceABC):
             *[self.fetch_single(a) for a in assets],
             return_exceptions=True,
         )
-        return [r for r in results if isinstance(r, Quote)]
+        quotes: list[Quote] = []
+        for asset, r in zip(assets, results, strict=True):
+            if isinstance(r, Quote):
+                quotes.append(r)
+            elif isinstance(r, Exception):
+                logger.warning(f"eastmoney fetch_single failed for {asset.code}: {r}")
+        return quotes
 
     async def _fetch_global_batch(self, assets: list[Asset]) -> list[Quote]:
         """GLOBAL 市场批量行情（batch_quote_url，secid 由 code_mapper 组装）。"""

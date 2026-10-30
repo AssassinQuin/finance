@@ -28,6 +28,14 @@ def _parse_positive_float(value) -> float | None:
         return None  # "---" 等哨兵值
 
 
+def _parse_float(value) -> float | None:
+    """带符号浮点解析（涨幅可为负，"---" 哨兵返回 None）。"""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class Etf88EstimateSource(QuoteSourceABC):
     """易天富估算估值源（场外基金盘中估算，data_kind=ESTIMATE）。"""
 
@@ -70,7 +78,7 @@ class Etf88EstimateSource(QuoteSourceABC):
         if (date.today() - estimated_at.date()).days > _STALE_DAYS:
             return None
 
-        change = _parse_positive_float(item.get("gzzf"))
+        change = _parse_float(item.get("gzzf"))
         return Quote(
             code=asset.code,
             name=item.get("fundname") or asset.name,

@@ -114,10 +114,15 @@ class QuoteService:
                 continue
             self._schema_failures.pop(source.name, None)
             return await self._save_quote(quote, source.name)
+
+        logger.warning(f"Quote chain exhausted for {asset.code} (no source produced a valid quote)")
         return None
 
     async def _fetch_group(self, chain: list, assets: list[Asset]) -> list[Quote]:
-        """组内逐源批量：每源取回的资产从 pending 移除，无效/缺失资产落下一源。"""
+        """组内逐源批量：每源取回的资产从 pending 移除，无效/缺失资产落下一源。
+
+        已取到的结果逐源即时写缓存并保留——后续源异常不丢弃（R12）。
+        """
         fetched: list[Quote] = []
         pending = list(assets)
 
@@ -127,9 +132,10 @@ class QuoteService:
             try:
                 got = await source.fetch_all(pending)
             except Exception as e:
-                logger.warning(f"Source {source.name} batch failed ({[a.code for a in pending]}): {e}")
+                # 已取结果必须保留：记 error 并返回部分数据，不因单源异常丢整组
+                logger.error(f"Source {source.name} batch failed ({[a.code for a in pending]}): {e}")
                 if not self._config.datasource.fallback_enabled:
-                    raise
+                    return fetched
                 continue
 
             valid: list[Quote] = []
@@ -145,11 +151,13 @@ class QuoteService:
             if valid:
                 self._schema_failures.pop(source.name, None)
                 fetched.extend(valid)
+                for quote in valid:
+                    await self._save_quote(quote, source.name)
                 got_codes = {q.code for q in valid}
                 pending = [a for a in pending if a.code not in got_codes]
 
-        for quote in fetched:
-            await self._save_quote(quote, "chain")
+        if pending:
+            logger.warning(f"Quote chain exhausted for {[a.code for a in pending]} (no source produced a valid quote)")
         return fetched
 
     def _note_schema_failure(self, source, asset) -> None:

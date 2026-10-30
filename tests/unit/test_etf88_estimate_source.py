@@ -81,3 +81,12 @@ async def test_fetch_all_collects_valid_quotes():
     src = _source(_VALID)
     quotes = await src.fetch_all([_fund("007605"), _fund("007606")])
     assert [q.code for q in quotes] == ["007605"]  # 同 payload 下第二只无记录
+
+
+class TestNegativeChange:
+    async def test_negative_gzzf_preserved(self):
+        """[Critical] 盘中下跌：gzzf 为负不得清零为 0.00%。"""
+        payload = {**_VALID, "data": [{**_VALID["data"][0], "gzzf": "-0.55"}]}
+        q = await _source(payload).fetch_single(_fund("007605"))
+        assert q is not None
+        assert q.change_percent == -0.55

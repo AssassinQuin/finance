@@ -235,3 +235,28 @@ class TestSaveQuoteTtl:
         await svc._save_quote(_quote("159612", 1.98), "eastmoney")
         ttl = svc._cache.async_set.call_args.args[2]
         assert ttl == 60
+
+
+class TestChainExhaustedVisibility:
+    async def test_exhausted_assets_logged(self):
+        """[Important] 全链失败的资产必须 warning 汇总（R12）。"""
+        svc, _, _ = _make_service()  # 两源都返回 None
+        with patch("fcli.services.quote_service.logger") as log_mock:
+            q = await svc.fetch_single(_asset("999999"))
+            assert q is None
+            warnings = [str(c) for c in log_mock.warning.call_args_list]
+            assert any("exhausted" in w for w in warnings), warnings
+
+
+class TestGroupPartialPreservation:
+    async def test_mid_group_exception_keeps_earlier_results(self):
+        """[Important] 组内中途异常不得丢弃已取结果（fallback_enabled=False）。"""
+        svc, _, _ = _make_service(
+            stock_all=lambda assets: [_quote("159612", 1.98)],
+            fund_all=lambda assets: (_ for _ in ()).throw(RuntimeError("net down")),
+        )
+        svc._config.datasource.fallback_enabled = False
+        with patch("fcli.services.quote_service.logger") as log_mock:
+            quotes = await svc.fetch_all([_asset("159612"), _asset("163806")])
+        assert {q.code for q in quotes} == {"159612"}  # 源1 结果保留
+        assert log_mock.error.called  # R12：异常显性化

@@ -1,6 +1,6 @@
 """EastmoneyQuoteSource GLOBAL 批量分派测试。"""
 
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fcli.core.models import Asset, AssetType, Market
 from fcli.services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
@@ -53,3 +53,18 @@ async def test_fetch_all_mixed_global_and_cn_does_not_lose_assets():
     assert "XAU" in codes  # GLOBAL 正确返回
     # CN 资产要么经单只路径成功，要么缺失但不抛错（fetch_single 拿到 batch payload 解析失败返回 None）
     assert all(q.code != "" for q in quotes)
+
+
+class TestBatchExceptionLogging:
+    async def test_network_exception_logged_not_swallowed(self):
+        """[Important] 源内 gather 的异常必须留痕（R12），返回空但不静默。"""
+
+        from fcli.services.scrapers import eastmoney_quote_source as mod
+
+        src = _make_source({})
+        src._http_client.fetch = AsyncMock(side_effect=RuntimeError("timeout"))
+
+        with patch.object(mod.logger, "warning") as warn_mock:
+            quotes = await src.fetch_all([_global_asset()])
+        assert quotes == []
+        assert warn_mock.called
