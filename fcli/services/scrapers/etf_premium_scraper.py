@@ -57,6 +57,16 @@ class ETFPremiumScraper:
             )
         return records
 
+    async def fetch_daily_close(
+        self,
+        code: str,
+        asset: Asset,
+        begin_date: date,
+        end_date: date,
+    ) -> tuple[str, dict[date, float]]:
+        """日 K 收盘价（公共入口：资产历史回填复用）。东财→腾讯双源。"""
+        return await self._fetch_daily_close(code, asset, begin_date, end_date)
+
     async def _fetch_daily_close(
         self,
         code: str,

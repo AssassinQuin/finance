@@ -18,6 +18,7 @@ from .storage import FileStorage
 
 if TYPE_CHECKING:
     from ..core.stores.asset import AssetsStore
+    from ..services.asset_history_service import AssetHistoryService
     from ..services.asset_search_service import AssetSearchService
     from ..services.etf_premium_service import ETFPremiumService
     from ..services.forex_service import ForexService
@@ -56,6 +57,7 @@ class Container:
         self._watchlist_service: WatchlistService | None = None
         self._assets_store: AssetsStore | None = None
         self._fund_nav_source: FundNavQuoteSource | None = None
+        self._asset_history_service: AssetHistoryService | None = None
         self._akshare_scraper: AkShareScraper | None = None
         self._eastmoney_suggest_source: EastmoneySuggestSource | None = None
         self._asset_search_service: AssetSearchService | None = None
@@ -229,6 +231,20 @@ class Container:
                 config=self._config,
             )
         return self._fund_nav_source
+
+    @property
+    def asset_history_service(self) -> AssetHistoryService:
+        """自选资产历史序列记录器（复用共享 fund_nav 与折溢价 K 线双源）。"""
+        if self._asset_history_service is None:
+            from ..core.stores.asset_price_history import AssetPriceHistoryStore
+            from ..services.asset_history_service import AssetHistoryService
+
+            self._asset_history_service = AssetHistoryService(
+                store=AssetPriceHistoryStore(),
+                fund_nav_source=self.fund_nav_source,
+                kline_scraper=self.etf_premium_service._scraper,
+            )
+        return self._asset_history_service
 
     @property
     def assets_store(self) -> AssetsStore:

@@ -45,9 +45,10 @@ async def _query():
                 ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
                 return
             quotes = await container.quote_service.fetch_all(assets)
-            premium, _fx = await asyncio.gather(
+            premium, _fx, _recorded = await asyncio.gather(
                 _latest_premiums(assets),
                 _annotate_cny(quotes),
+                _record_history_snapshot(quotes),
             )
             cumret = await _cumulative_returns(assets, quotes)
     ConsolePresenter.print_quote_table(quotes, premium=premium, cumret=cumret)
@@ -118,6 +119,15 @@ async def _annotate_cny(quotes: list[Quote]) -> bool:
     for q in us_quotes:
         q.extra["price_cny"] = round(q.price * rate.rate, 2)
     return True
+
+
+async def _record_history_snapshot(quotes: list[Quote]) -> int:
+    """行情快照落 asset_price_history（卖点分析底料；失败不阻塞展示）。"""
+    try:
+        return await container.asset_history_service.record_from_quotes(quotes)
+    except Exception as e:
+        logger.warning(f"history snapshot failed: {e}")
+        return 0
 
 
 # ---------------------------------------------------------------------------

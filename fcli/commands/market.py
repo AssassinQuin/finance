@@ -169,6 +169,44 @@ def update(
         ConsolePresenter.print_warning("未更新任何基金")
 
 
+@app.command()
+def history(
+    since: Annotated[
+        str | None,
+        typer.Option("--since", help="K 线回填起始日期 YYYY-MM-DD；场外基金默认全史，场内/指数默认 3 年"),
+    ] = None,
+):
+    """回填自选资产历史价格/净值（卖点分析底料；upsert 幂等，可每日增量跑）
+
+    示例:
+        fcli market history
+        fcli market history --since 2024-01-01
+    """
+    ConsolePresenter.print_info("正在回填自选资产历史...")
+    start = date.fromisoformat(since) if since else None
+    result = run_command(_backfill_history(start), "回填历史失败")
+    _print_history_summary(result)
+
+
+async def _backfill_history(since: date | None) -> dict[str, int]:
+    async with container.session():
+        assets = await container.watchlist_service.list_assets()
+        svc = container.asset_history_service
+        await svc._store.ensure_schema()
+        return await svc.backfill(assets, since=since)
+
+
+def _print_history_summary(result: dict[str, int]) -> None:
+    table = Table(title="自选资产历史回填")
+    table.add_column("代码", style="green")
+    table.add_column("落库行数", justify="right")
+
+    for code, n in sorted(result.items()):
+        marker = "[red]❌[/red]" if n < 0 else "[green]✓[/green]"
+        table.add_row(code, f"{marker} {n}")
+    Console().print(table)
+
+
 async def _get_fund_detail(code: str) -> AssetMaster | None:
     async with container.session():
         return await container.fund_service.get_by_code(code)
