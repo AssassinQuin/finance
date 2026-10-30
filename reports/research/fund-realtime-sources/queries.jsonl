@@ -1,0 +1,12 @@
+{"id":"q7","query":"基金实时估值 fundgz 基金 开源","lane":"github","agent":"github-1","wave":1,"reused":false,"empty":true}
+{"id":"q8","query":"fundgz code","lane":"github","agent":"github-1","wave":1,"reused":false,"empty":false}
+{"id":"q6","query":"China ETF IOPV real-time data API authorized vendor 2026","lane":"glb","agent":"glb-1","wave":1,"reused":false,"empty":false}
+{"id":"q5","query":"ETF mutual fund real-time intraday NAV API 2026","lane":"glb","agent":"glb-1","wave":1,"reused":false,"empty":false}
+{"id":"q2","query":"中国ETF IOPV 实时行情数据 官方获取方式 2026","lane":"cn","agent":"cn-1","wave":1,"reused":false,"empty":false}
+{"id":"q3","query":"基金实时估值 非官方接口 开源库 网页 2026","lane":"cn","agent":"cn-1","wave":1,"reused":false,"empty":false}
+{"id":"q4","query":"天天基金 fundgz 实时估值接口 2026 可用性","lane":"cn","agent":"cn-1","wave":1,"reused":false,"empty":false}
+{"id":"q9","query":"fundgz issues","lane":"github","agent":"orchestrator-github","wave":2,"reused":false,"empty":false}
+{"id":"q10","query":"基金实时估值接口 恢复 可用 2026","lane":"cn","agent":"verifier-search","wave":9,"reused":false,"empty":false}
+{"id":"q11","query":"pingzhongdata 净值接口 失效 限制 反爬 2026","lane":"cn","agent":"verifier-search","wave":9,"reused":false,"empty":false,"note":"sogou anti-bot, csdn ok (2 results)"}
+{"id":"q12","query":"ETF IOPV 免费接口 网页 API 2026","lane":"cn","agent":"verifier-search","wave":9,"reused":false,"empty":false,"note":"sogou anti-bot; bing returned 2 generic off-topic results"}
+{"id":"q13","query":"fundgz alternative fund realtime estimate API 2026","lane":"glb","agent":"verifier-search","wave":9,"reused":false,"empty":false,"note":"bing misparsed query (3 off-topic); duckduckgo 2 relevant"}

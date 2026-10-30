@@ -239,7 +239,6 @@ class WGCScraper:
             otc = get_val("otc_investment") or 0
             total_investment = bars + etfs + cb + otc
 
-        balance = total_supply - total_demand
         quarter = meta.get("quarter") or 0
 
         return GoldSupplyDemand(
@@ -258,10 +257,6 @@ class WGCScraper:
             otc_investment=get_val("otc_investment") or 0,
             central_banks=get_val("central_banks") or 0,
             total_demand=total_demand,
-            supply_demand_balance=balance,
-            price_avg_usd=get_val("price_avg_usd"),
-            data_source="WGC",
-            fetch_time=utcnow(),
         )
 
     def fetch_from_local(self, file_path: str | Path) -> list[GoldSupplyDemand]:

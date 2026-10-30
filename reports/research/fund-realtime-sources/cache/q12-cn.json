@@ -1,0 +1,29 @@
+{
+  "query": "ETF IOPV 免费接口 网页 API 2026",
+  "lane": "cn",
+  "results": [
+    {
+      "title": "ETF是什么？为什么要买ETF？ - 知乎",
+      "url": "https://zhuanlan.zhihu.com/p/181164683",
+      "description": "ETF 科普文章，与 IOPV 接口无关",
+      "engine": "bing",
+      "published": "2020-08-12",
+      "snippet": "ETF 科普文章，与 IOPV 接口无关"
+    },
+    {
+      "title": "交易型开放式指数基金_百度百科",
+      "url": "https://baike.baidu.com/item/%E4%BA%A4%E6%98%93%E5%9E%8B%E5%BC%80%E6%94%BE%E5%BC%8F%E6%8C%87%E6%95%B0%E5%9F%BA%E9%87%91/3228983",
+      "description": "ETF 百科词条，与 IOPV 接口无关",
+      "engine": "bing",
+      "published": "2025-07-11",
+      "snippet": "ETF 百科词条，与 IOPV 接口无关"
+    }
+  ],
+  "partial_failures": [
+    {
+      "engine": "sogou",
+      "code": "engine_error",
+      "message": "Sogou returned a verification or anti-bot page"
+    }
+  ]
+}

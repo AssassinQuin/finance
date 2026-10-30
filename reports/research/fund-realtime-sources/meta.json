@@ -1,0 +1,13 @@
+{
+  "topic": "基金实时信息获取方式调研",
+  "date": "2026-10-27",
+  "requested_mode": "deep",
+  "sub_questions": [
+    {"id": "q1", "question": "当前项目已经支持哪些基金行情来源，分别覆盖场内ETF/LOF与场外基金？", "tier": "core", "source_route": "local"},
+    {"id": "q2", "question": "中国场内ETF/LOF实时行情和IOPV有哪些官方或授权商业获取方式？", "tier": "core", "source_route": "cn+glb"},
+    {"id": "q3", "question": "中国公开网页、非官方接口和开源库中有哪些仍可获取基金实时/估值数据？", "tier": "core", "source_route": "cn+github"},
+    {"id": "q4", "question": "天天基金fundgz实时估值接口在2026年的可用性如何？", "tier": "core", "source_route": "cn"},
+    {"id": "q5", "question": "全球ETF与共同基金有哪些实时、延迟或日频NAV数据API？", "tier": "core", "source_route": "glb"},
+    {"id": "q6", "question": "对场外开放式基金，是否可能实现可信的盘中实时估值，需使用哪些替代方法？", "tier": "core", "source_route": "synthesis"}
+  ]
+}

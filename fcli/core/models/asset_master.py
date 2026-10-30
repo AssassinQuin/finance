@@ -5,7 +5,6 @@ asset_master 表是 watchlist add 模糊搜索的 source-of-truth：
 - FUND：funds 表的镜像行（mirror_funds 同步，仅作搜索索引）
 - INDEX：市场指数（沪深300 / HSI / .DJI 等）
 
-详见 .claude/coder-state/specs-active/20260702-112113-asset-unified-search/。
 """
 
 from datetime import datetime

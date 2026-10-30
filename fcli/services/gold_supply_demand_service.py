@@ -32,13 +32,3 @@ class GoldSupplyDemandService:
 
         latest = max(display_candidates, key=lambda r: (r.year, r.quarter))
         return latest.to_display_dict()
-
-    async def get_supply_demand_history(self, limit: int = 8) -> list[dict]:
-        records = await self._gold_supply_demand_store.get_history(limit)
-        return [r.to_display_dict() for r in records]
-
-    async def get_supply_demand_by_quarter(self, year: int, quarter: int) -> dict | None:
-        data = await self._gold_supply_demand_store.get_by_quarter(year, quarter)
-        if data:
-            return data.to_display_dict()
-        return None

@@ -1,0 +1,22 @@
+{
+  "query": "基金实时估值 非官方接口 开源库 网页 2026",
+  "lane": "cn",
+  "results": [
+    {
+      "title": "Qt 基础教程合集（更新至2026.7.13）",
+      "url": "https://blog.csdn.net/m0_45463480/article/details/162848937",
+      "description": "本教程系统覆盖Qt核心模块，包括安装配置、基础控件、文件读写、数据库操作、绘图、硬件控制、网络通信、QML、安卓开发及面试要点。强调跨平台C++ GUI开发能力，适用于上位机软件开发与嵌入式人机交互场景，兼顾工程实践与岗位技能需求。",
+      "source": "Qt历险记",
+      "engine": "csdn",
+      "snippet": "本教程系统覆盖Qt核心模块，包括安装配置、基础控件、文件读写、数据库操作、绘图、硬件控制、网络通信、QML、安卓开发及面试要点。强调跨平台C++ GUI开发能力，适用于上位机软件开发与嵌入式人机交互场景，兼顾工程实践与岗位技能需求。"
+    },
+    {
+      "title": "docker配置基金实时估值",
+      "url": "https://juejin.cn/post/7604175912481521670",
+      "description": "背景：只能每天晚上才能看基金涨跌很烦，偶然在github上发现一个实时基金估值的项目，配置一下项目地址：https://github.com/hzm0321/real-time-fund?tab=readme-ov-file项目准备：docker desktopnodegit打开... | 分类: 代码人生 | 标签: GitHub | 👍 0 | 👀 397",
+      "source": "Hhhh",
+      "engine": "juejin",
+      "snippet": "背景：只能每天晚上才能看基金涨跌很烦，偶然在github上发现一个实时基金估值的项目，配置一下项目地址：https://github.com/hzm0321/real-time-fund?tab=readme-ov-file项目准备：docker desktopnodegit打开... | 分类: 代码人生 | 标签: GitHub | 👍 0 | 👀 397"
+    }
+  ]
+}

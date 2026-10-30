@@ -1,0 +1,30 @@
+{
+  "query": "ETF mutual fund real-time intraday NAV API 2026",
+  "lane": "glb",
+  "results": [
+    {
+      "title": "全网最全ETF投资指南（2026最新版） - 知乎",
+      "url": "https://zhuanlan.zhihu.com/p/1991242676285236697",
+      "description": "2026-context overview of China ETF market; 股票ETF、债券ETF、商品ETF规模全线暴涨，股票ETF暴增14545.06亿. Market-size context, not an API doc.",
+      "source": "zhuanlan.zhihu.com",
+      "engine": "bing",
+      "snippet": "2026-context overview of China ETF market; 股票ETF、债券ETF、商品ETF规模全线暴涨，股票ETF暴增14545.06亿. Market-size context, not an API doc."
+    },
+    {
+      "title": "首页 - ETF.com.cn",
+      "url": "http://www.etf.com.cn/",
+      "description": "ETF.com.cn 专注于ETF投资服务，汇聚全市场ETF信息，助力在快速发展的ETF市场中找到合适的投资工具. ETF data aggregation portal.",
+      "source": "www.etf.com.cn",
+      "engine": "bing",
+      "snippet": "ETF.com.cn 专注于ETF投资服务，汇聚全市场ETF信息，助力在快速发展的ETF市场中找到合适的投资工具. ETF data aggregation portal."
+    },
+    {
+      "title": "ETF大全_ETF基金网",
+      "url": "https://www.jijindou.com/etf",
+      "description": "为您提供ETF基金净值查询、阶段收益查询、排行等数据服务. ETF NAV query / ranking data service site.",
+      "source": "www.jijindou.com",
+      "engine": "bing",
+      "snippet": "为您提供ETF基金净值查询、阶段收益查询、排行等数据服务. ETF NAV query / ranking data service site."
+    }
+  ]
+}

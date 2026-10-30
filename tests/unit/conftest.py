@@ -7,9 +7,9 @@ import pytest
 
 from fcli.core.models import (
     Asset,
+    AssetMaster,
     AssetType,
     ExchangeRate,
-    Fund,
     FundType,
     Market,
     Quote,
@@ -23,16 +23,12 @@ def mock_presenter():
         patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
         patch("fcli.commands.fx.ConsolePresenter") as fx_p,
         patch("fcli.commands.gold.ConsolePresenter") as gold_p,
-        patch("fcli.commands.fcpi.ConsolePresenter") as fcpi_p,
-        patch("fcli.commands.gpr.ConsolePresenter") as gpr_p,
         patch("fcli.commands.market.ConsolePresenter") as mk_p,
     ):
         yield {
             "watchlist": wl_p,
             "fx": fx_p,
             "gold": gold_p,
-            "fcpi": fcpi_p,
-            "gpr": gpr_p,
             "market": mk_p,
         }
 
@@ -69,11 +65,12 @@ def make_sample_exchange_rate(base: str = "USD", quote: str = "CNY", rate: float
     )
 
 
-def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> Fund:
-    return Fund(
+def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> AssetMaster:
+    return AssetMaster(
         code=code,
         name=name,
-        name_short=name,
-        fund_type=FundType.ETF,
+        asset_type=AssetType.FUND,
         market=Market.CN,
+        extra={"fund_type": FundType.ETF.value, "name_short": name},
+        source="fund-update",
     )

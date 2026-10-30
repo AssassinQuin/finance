@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from fcli.commands.gold import _history, _reserves, _supply
+from fcli.core.models.gold import ChangeValue, CountryChange
 
 
 def _make_session_mock():
@@ -82,9 +83,6 @@ class TestSupply:
         mock_presenter.print_warning.assert_called_once()
         assert "无法获取黄金供需数据" in mock_presenter.print_warning.call_args[0][0]
         mock_presenter.print_gold_supply_balance.assert_not_called()
-
-
-from fcli.core.models.gold import ChangeValue, CountryChange
 
 
 def _sample_changes():

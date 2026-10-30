@@ -60,56 +60,6 @@ python run.py gold history CHN         # 中国
 python run.py gold history CHN -m 120  # 中国 120 月
 ```
 
-### 地缘政治风险指数 (gpr)
-
-```bash
-# 默认 = index（只显示分析报告，不画图）
-python run.py gpr                   # 全球 GPR
-python run.py gpr CHN               # 中国（位置参数）
-python run.py gpr -t GPRT           # GPR 威胁指数
-python run.py gpr USA -t GPRA       # 美国 GPR 行为指数
-python run.py gpr -u                # 强制更新
-python run.py gpr -u -f             # 全量更新（含 44 国数据）
-
-# 历史趋势图
-python run.py gpr history
-python run.py gpr history CHN -m 60
-
-# 多国对比（空格分隔，不再用逗号）
-python run.py gpr compare CHN USA RUS
-```
-
-### 金融危机压力指数 (fcpi)
-
-5 维合成 0-100 分 + 红黄绿灯，追踪全球金融危机压力（BIS AI 泡沫 + 对冲基金杠杆 + 中美利差等）。设计依据 BIS AER 2026 + Fed FEDS Notes。
-
-```bash
-# 默认 = 计算当前 FCPI + 报告
-python run.py fcpi
-python run.py fcpi --override basis_trade=900   # 覆盖基差交易规模($B)
-python run.py fcpi -o move=115 -o vix=28        # 多指标覆盖
-
-# 存历史快照（每日 upsert，需 DB）
-python run.py fcpi --save
-
-# 历史趋势图（含 40 黄线 / 65 红线）
-python run.py fcpi history
-python run.py fcpi history -m 12
-```
-
-**自动抓取 `[live]`**（需配 `FRED_API_KEY`）：美10Y / VIX / HY利差 / 期限溢价 / 美元指数 (FRED) + 中国10Y (akshare) + 中美利差 (推算) + 科创50 PE (中证指数)
-
-**需手动获取 `[默认]`**（用 `--override` 覆盖，下表为权威数据源）：
-
-| override key | 默认 | 真实值来源（去哪查） | 频率 |
-|---|---|---|---|
-| `basis_trade` | 830 | [Fed FEDS Notes](https://www.federalreserve.gov/econres/feds-notes.htm)（搜 "basis trade"，最新 $830B @ 2025-09） | 季度 |
-| `hf_treasury` | 4000 | [Fed FEDS Notes](https://www.federalreserve.gov/econres/feds-notes.htm)（搜 "hedge fund Treasury"，$4.0T） | 季度 |
-| `private_credit` | 1500 | [BIS Annual Economic Report](https://www.bis.org/publ/arpdf/ar2026e1.htm) Ch.I | 季度 |
-| `move` | 100 | ICE MOVE（付费）/ 新闻引用（搜 "MOVE index current"） | 月度 |
-
-> 当前默认值（830/4000/1500）经 Fed FEDS Notes 2026-06-22 + BIS AER 2026 原文核实（T0）。约 2026-09 Fed 下次更新时复查。
-
 ### 基金市场 (market)
 
 ```bash
@@ -164,10 +114,6 @@ fcli                              # 默认 = 查询自选行情
 │   ├── reserves [-u]             # 央行储备
 │   ├── supply [-u]               # 供需数据
 │   └── history [country] [-m N]  # 储备历史趋势
-├── gpr                           # 地缘政治风险 (默认 = index，不画图)
-│   ├── index [country] [-t T]    # 当前分析
-│   ├── history [country] [-m N]  # 历史趋势图
-│   └── compare <countries...>    # 多国对比 (空格分隔)
 └── fx                            # 汇率 (默认 = rate USD)
     ├── rate [base] [quote]       # 单汇率或 base 对所有
     └── list [base]               # base 对所有主要货币
@@ -190,14 +136,14 @@ fcli                              # 默认 = 查询自选行情
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  CLI Layer (fcli/commands/)                                             │
-│  watchlist | market | gold | gpr | fx                                   │
+│  watchlist | market | gold | fx                                          │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Service Layer (fcli/services/)                                         │
 │  QuoteService | GoldReserveService | GoldSupplyDemandService |          │
-│  ForexService | GprService | FundService | WatchlistService             │
+│  ForexService | FundService | ETFPremiumService | WatchlistService      │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
@@ -211,17 +157,17 @@ fcli                              # 默认 = 查询自选行情
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Data Source Layer (fcli/services/scrapers/)                            │
 │  BaseScraper[T] → AkshareScraper | IMFScraper | WGCScraper |           │
-│  GprScraper | FundScraper | RIAScraper | SafeScraper                    │
+│  FundScraper | RIAScraper | ETFPremiumScraper                            │
 │  QuoteSourceABC → SinaQuoteSource | EastmoneyQuoteSource |              │
-│                   FundQuoteSource                                        │
+│                   FundNavQuoteSource                                      │
 │  ForexSourceABC → ExchangeRateSource | FrankfurterSource                │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Data Access Layer (fcli/core/stores/)                                  │
-│  BaseStore[T] → GoldReserveStore | ExchangeRateStore | FundStore |      │
-│                GPRHistoryStore | GoldSupplyDemandStore                  │
+│  BaseStore[T] → AssetsStore | GoldReserveStore |                        │
+│                GoldSupplyDemandStore | ETFPremiumStore                  │
 │  (Store 实例由 Container 注入到 Service 构造函数，无模块级单例)         │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
@@ -240,10 +186,11 @@ fcli/
 ├── main.py              # CLI 入口 (Typer)
 ├── commands/            # CLI 命令处理器
 │   ├── watchlist.py     # 自选股命令 (add/rm/ls/clear)
-│   ├── market.py        # 基金市场命令 (search/detail/update)
-│   ├── gold.py          # 黄金命令 (reserves/supply)
-│   ├── gpr.py           # GPR 命令 (index/history)
-│   └── fx.py            # 汇率命令 (rate)
+│   ├── market.py        # 基金市场命令 (search/detail/update/premium)
+│   ├── gold.py          # 黄金命令 (reserves/supply/history)
+│   ├── fx.py            # 汇率命令 (rate/list)
+│   ├── search.py        # 统一资产搜索 (未注册顶层命令，market search 复用)
+│   └── data.py          # 数据维护 (未注册顶层命令，refresh-master 刷新 asset_master)
 ├── core/
 │   ├── cache.py         # 文件缓存 (FileCache)
 │   ├── cache_strategy.py # 基于 AssetType 的缓存策略
@@ -255,57 +202,59 @@ fcli/
 │   ├── storage.py       # JSON 本地存储 (FileStorage)
 │   ├── interfaces/      # 接口定义 (Protocol + ABC)
 │   │   ├── cache.py     # CacheABC
-│   │   ├── database.py  # DatabaseABC
-│   │   ├── http.py      # HttpClientABC
 │   │   ├── source.py    # QuoteSourceABC
 │   │   └── storage.py   # StorageABC
 │   ├── models/          # Pydantic v2 领域模型
 │   │   ├── asset.py     # Asset, AssetType, Market
-│   │   ├── base.py      # ScraperResult
-│   │   ├── fund.py      # Fund, FundType
-│   │   ├── gold.py      # GoldReserve
-│   │   ├── gold_supply_demand.py
-│   │   └── gpr.py       # GprRecord
+│   │   ├── asset_master.py # AssetMaster (assets 表模型)
+│   │   ├── base.py      # AssetType, Market, ScraperResult
+│   │   ├── etf_premium.py  # ETFPremiumHistory
+│   │   ├── fund.py      # FundType, InvestType 枚举
+│   │   ├── gold.py      # GoldReserve + GOLD_COUNTRY_CODES
+│   │   └── gold_supply_demand.py
 │   └── stores/          # 数据访问层 (单表查询，无 JOIN)
 │       ├── base.py            # BaseStore[T] 基类 (封装 _fetch / _execute + is_enabled)
+│       ├── asset.py           # AssetsStore (assets 主数据 + 搜索)
+│       ├── etf_premium.py     # ETFPremiumStore (etf_premium_history)
 │       ├── gold.py            # GoldReserveStore
-│       ├── gpr.py             # GPRHistoryStore
-│       ├── exchange_rate.py   # ExchangeRateStore
-│       ├── gold_supply_demand.py
-│       └── fund.py            # FundStore
+│       └── gold_supply_demand.py
 ├── services/
+│   ├── asset_search_service.py # 资产搜索 (asset_master + 东财 suggest)
+│   ├── etf_premium_service.py  # ETF 折溢价
 │   ├── quote_service.py       # 行情服务
 │   ├── gold_reserve_service.py
 │   ├── gold_supply_demand_service.py
 │   ├── forex_service.py       # 汇率服务
-│   ├── gpr_service.py         # GPR 服务
 │   ├── fund_service.py        # 基金服务
 │   ├── watchlist_service.py   # 自选股服务 (批量操作)
 │   └── scrapers/        # 数据抓取器
 │       ├── base.py            # BaseScraper[T], ScraperResult[T]
 │       ├── akshare_scraper.py # A股行情 (Akshare)
+│       ├── eastmoney_suggest_source.py # 东财搜索建议 (资产搜索用)
+│       ├── etf_premium_scraper.py # ETF 折溢价抓取
 │       ├── fund_scraper.py    # 基金数据 (Akshare)
-│       ├── fund_quote_source.py # 基金行情源
+│       ├── fund_nav_quote_source.py # 基金 NAV 行情源
 │       ├── sina_quote_source.py # 新浪行情源
 │       ├── eastmoney_quote_source.py # 东方财富行情源
-│       ├── gpr_scraper.py     # GPR 数据
 │       ├── imf_scraper.py     # IMF 数据
 │       ├── wgc_scraper.py     # WGC 黄金储备
 │       ├── ria_scraper.py     # RIA 俄罗斯央行黄金储备
 │       ├── exchangerate_source.py # ExchangeRate API 汇率源
-│       ├── frankfurter_source.py # Frankfurter API 汇率源
-│       └── safe_scraper.py    # 通用安全抓取器
+│       └── frankfurter_source.py # Frankfurter API 汇率源
 ├── infra/
 │   └── http_client.py   # HTTP 客户端封装 (aiohttp)
-├── utils/
-│   ├── presenter.py     # 终端输出格式化 (Rich)
-│   ├── logger.py        # 日志工具
-│   └── time_util.py     # 时间工具
-└── scripts/
-    ├── archive/
-    │   └── migrate_v3.py    # V3 迁移 (V2→V3 扁平化，已归档)
-    ├── import_wgc_data.py
-    └── save_gold_reserves.py
+└── utils/
+    ├── base_presenter.py  # Presenter 基类
+    ├── asset_presenter.py # 资产搜索结果渲染
+    ├── fund_presenter.py  # 基金/汇率渲染
+    ├── gold_presenter.py  # 黄金渲染
+    ├── quote_presenter.py # 行情渲染
+    ├── presenter.py     # ConsolePresenter 组合 (Rich)
+    ├── calc.py          # 计算工具
+    ├── command.py       # 命令共享工具
+    ├── currency.py      # 货币工具
+    ├── logger.py        # 日志工具
+    └── time_util.py     # 时间工具
 ```
 
 ## 配置
@@ -324,31 +273,23 @@ FCLI__DB__PORT=5432
 FCLI__DB__USER=postgres
 FCLI__DB__PASSWORD=your_password
 FCLI__DB__DATABASE=fcli
-
-# FRED API Key（fcpi 命令自动抓取必需，免费申请）
-# 申请：https://fredaccount.stlouisfed.org/apikeys.html
-FRED_API_KEY=your_fred_api_key
 ```
 
 ### 数据库初始化
 
 ```bash
-python -m fcli.scripts.migrate migrate
-
-# 或使用 Docker 启动 PostgreSQL
-cd /Users/ganjie/skills/dockerfile/postgres && docker compose up -d
+# 使用现有 PostgreSQL；首次建表时按需执行 data/migrations/ 中的 SQL
+psql "$DATABASE_URL" -f data/migrations/<migration>.sql
 ```
 
 ## 数据库表结构 (V4)
 
 | 表名                 | 说明                                                                  |
 | -------------------- | --------------------------------------------------------------------- |
-| `gold_reserves`      | 央行黄金储备 (country_code, gold_tonnes, report_date)                 |
-| `gpr_history`        | 地缘政治风险指数 (country_code, gpr_index, report_date)               |
-| `fx_rates`           | 汇率 (base_currency, quote_currency, rate, fetched_at)                |
-| `gold_supply_demand` | 黄金供需 (year, quarter, 供需指标)                                    |
-| `funds`              | 基金元数据 (fund_code, fund_name, fund_type, extra JSONB)             |
-| `fcpi_history`       | 金融危机压力指数快照 (snapshot_date, total_score, level, dimension_scores) |
+| `assets`             | 资产主数据 (code+market+asset_type 三元 PK, name, extra JSONB；股/基/指统一索引，基金细分在 extra.fund_type) |
+| `gold_reserves`      | 央行黄金储备 (country_code+report_date PK, gold_tonnes)               |
+| `gold_supply_demand` | 黄金供需 (year+quarter PK, 12 项供需指标)                             |
+| `etf_premium_history` | ETF 折溢价历史 (etf_code+trade_date PK, close_price, nav, premium_rate) |
 
 自选股 (watchlist) 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
 

@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from fcli.core.models.gold import ChangeValue, CountryChange
 from fcli.services.gold_reserve_service import GoldReserveService
 
 

@@ -22,9 +22,7 @@ def _probe_raising(exc: Exception) -> AsyncMock:
 class TestResolveType:
     async def test_no_probe_returns_original(self):
         service = WatchlistService(fund_probe=None)
-        asset = Asset(
-            code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK
-        )
+        asset = Asset(code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK)
 
         result = await service._resolve_type(asset)
 
@@ -32,9 +30,7 @@ class TestResolveType:
 
     async def test_fund_no_probe_returns_original(self):
         service = WatchlistService(fund_probe=None)
-        asset = Asset(
-            code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND
-        )
+        asset = Asset(code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND)
 
         result = await service._resolve_type(asset)
 
@@ -52,9 +48,7 @@ class TestResolveType:
         )
         probe = _probe_returning(quote)
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND
-        )
+        asset = Asset(code="159612", api_code="sz159612", name="159612", market=Market.CN, type=AssetType.FUND)
 
         result = await service._resolve_type(asset)
 
@@ -82,9 +76,7 @@ class TestResolveType:
     async def test_fund_probe_none_keeps_code_name(self):
         probe = _probe_returning(None)
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="159001", api_code="sz159001", name="159001", market=Market.CN, type=AssetType.FUND
-        )
+        asset = Asset(code="159001", api_code="sz159001", name="159001", market=Market.CN, type=AssetType.FUND)
 
         result = await service._resolve_type(asset)
 
@@ -94,9 +86,7 @@ class TestResolveType:
     async def test_non_ambiguous_stock_skips_probe(self):
         probe = _probe_returning(None)
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="600519", api_code="sh600519", name="600519", market=Market.CN, type=AssetType.STOCK
-        )
+        asset = Asset(code="600519", api_code="sh600519", name="600519", market=Market.CN, type=AssetType.STOCK)
 
         result = await service._resolve_type(asset)
 
@@ -115,9 +105,7 @@ class TestResolveType:
         )
         probe = _probe_returning(quote)
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK
-        )
+        asset = Asset(code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK)
 
         result = await service._resolve_type(asset)
 
@@ -128,9 +116,7 @@ class TestResolveType:
     async def test_ambiguous_code_probe_none_keeps_stock(self):
         probe = _probe_returning(None)
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="000001", api_code="sz000001", name="000001", market=Market.CN, type=AssetType.STOCK
-        )
+        asset = Asset(code="000001", api_code="sz000001", name="000001", market=Market.CN, type=AssetType.STOCK)
 
         result = await service._resolve_type(asset)
 
@@ -140,9 +126,7 @@ class TestResolveType:
     async def test_ambiguous_code_probe_exception_keeps_stock(self):
         probe = _probe_raising(RuntimeError("network down"))
         service = WatchlistService(fund_probe=probe)
-        asset = Asset(
-            code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK
-        )
+        asset = Asset(code="000218", api_code="sz000218", name="000218", market=Market.CN, type=AssetType.STOCK)
 
         result = await service._resolve_type(asset)
 

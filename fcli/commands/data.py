@@ -1,7 +1,7 @@
 """数据管理命令（刷新资产主表等）。
 
 当前命令：
-- ``refresh-master``: 全量刷新 asset_master 表（A股/港股/美股股票 + 全球指数 + funds 镜像）
+- ``refresh-master``: 全量刷新 assets 表（A股/港股/美股股票 + 市场指数 + 全球指数）
 
 示例:
     fcli data refresh-master
@@ -19,7 +19,7 @@ from ..core.models.base import Market
 from ..utils.base_presenter import console
 from ..utils.command import run_command
 
-app = typer.Typer(help="数据管理（刷新 asset_master 等）", context_settings={"help_option_names": ["-h", "--help"]})
+app = typer.Typer(help="数据管理（刷新 assets 等）", context_settings={"help_option_names": ["-h", "--help"]})
 
 
 def _parse_markets(raw: list[str]) -> list[Market] | None:
@@ -47,11 +47,11 @@ def refresh_master(
         typer.Option(
             "--market",
             "-m",
-            help="限定刷新的市场 (cn/hk/us)，可重复指定；默认全部 + 指数 + funds 镜像",
+            help="限定刷新的市场 (cn/hk/us)，可重复指定；默认全部 + 指数",
         ),
     ] = [],  # noqa: B006 — Typer 需要可变默认值来允许多次 -m 选项
 ) -> None:
-    """全量刷新 asset_master 表（A股/港股/美股股票 + 全球指数 + funds 镜像）
+    """全量刷新 assets 表（A股/港股/美股股票 + 市场指数 + 全球指数）
 
     单目标失败不阻塞其他（R12 显性化）：返回表格中用 ❌ 标记失败项。
 
@@ -61,7 +61,7 @@ def refresh_master(
         fcli data refresh-master -m cn -m hk
     """
     market_list = _parse_markets(markets)
-    result = run_command(_refresh(market_list), "刷新 asset_master 失败")
+    result = run_command(_refresh(market_list), "刷新 assets 失败")
     _print_refresh_result(result)
 
 
@@ -71,7 +71,7 @@ async def _refresh(markets: list[Market] | None) -> dict[str, int]:
 
 
 def _print_refresh_result(result: dict[str, int]) -> None:
-    table = Table(title="asset_master 刷新结果")
+    table = Table(title="assets 刷新结果")
     table.add_column("目标", style="bold")
     table.add_column("行数")
     for k, v in result.items():

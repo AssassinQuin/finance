@@ -1,0 +1,36 @@
+{
+  "query": "中国ETF IOPV 实时行情数据 官方获取方式 2026",
+  "engines": ["sogou", "csdn", "juejin", "linuxdo"],
+  "totalResults": 4,
+  "results": [
+    {
+      "title": "中国软件（600536）_股票行情,行情首页_中财网",
+      "url": "https://www.sogou.com/link?url=DSOYnZeCC_og14gbpu773izTZ1jnwtCNtfEXf06TJR25FoeOMFB46mz3itBm9QvXFedTv2sbnKzOzZe-XF4OZUM4adxsv5TF7C-oom8iM1Y.",
+      "description": "中财网提供中国软件（600536）实时行情动态分析，全面报道中国软件（600536）基本资料及重大新闻、行业资讯，浏览中国软件（600536）财务数据、行情...",
+      "source": "www.sogou.com",
+      "engine": "sogou"
+    },
+    {
+      "title": "Ptrade抓ETF实时净值:快照里找IOPV",
+      "url": "http://mp.weixin.qq.com/s?src=11&timestamp=1793336384&ver=7057&signature=*Y9V9vHv3kuQPqQClBzE*XIh*A6NVYgN4NWzRELNSJvU1tuJnTGj6pZ7KXeUi8HwEHShRTvhhVgpmfPqobEHSAb0SwYBeWMlT5ORIYz-GyqXW10QgOp5gnmAFmZ7sUnm&new=1",
+      "description": "获取实时行情快照.你把ETF代码传进去,返回的那包数据里不光有最新价、买卖盘,IOPV字段也混在里面.不同券商服务端的字段命名可能略有差异,常见的就是在返回字典里找iopv或者相关的参考净值键值.拿到之后直接和场内最新成交价做个除法,溢价率就出来了,这也是做折溢价套利最基础的一步.... 公众号http://mp.weixin.qq.com/c...2026-10-23",
+      "source": "mp.weixin.qq.com",
+      "engine": "sogou"
+    },
+    {
+      "title": "量化学习（一）：初识A股Level2数据集",
+      "url": "https://blog.csdn.net/weixin_52740785/article/details/162398495",
+      "description": "本文系统介绍A股Level2行情数据的三类核心结构（行情快照、逐笔委托、逐笔成交），详解十档盘口、主动买卖、VWAP、盘口失衡、价格冲击等市场微观结构指标，并提供Python数据清洗与特征构造代码。重点涵盖买卖价差、微价格、订单流失衡、信息熵等12个量化关键因子的数学定义与实践意义，强调其在短周期交易、流动性分析和行为建模中的高信息密度价值。",
+      "source": "mengsi55",
+      "engine": "csdn"
+    },
+    {
+      "title": "2026 上半年，前端圈已经炸了五次",
+      "url": "https://juejin.cn/post/7669622241974632490",
+      "description": "2026 上半年，前端圈已经炸了五次2026 年刚过半，前端圈就已经炸了五次。TypeScript 7.0 正式发布，编译... 微软官方公布的基准测试数据非常震撼：VS Code 项目（约 230 万行）从 125.7 秒压缩到了 10.6 秒，提升 1... | 分类: 前端 | 标签: 前端 | 👍 356 | 👀 43172",
+      "source": "涛涛ing",
+      "engine": "juejin"
+    }
+  ],
+  "partialFailures": []
+}

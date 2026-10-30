@@ -12,8 +12,13 @@ from fcli.utils.quote_presenter import QuotePresenter
 
 def _quote(code: str, price: float, data_type: str | None = None) -> Quote:
     return Quote(
-        code=code, name=code, price=price, change_percent=1.0,
-        update_time=datetime(2026, 7, 21), market=Market.CN, type=AssetType.FUND,
+        code=code,
+        name=code,
+        price=price,
+        change_percent=1.0,
+        update_time=datetime(2026, 7, 21),
+        market=Market.CN,
+        type=AssetType.FUND,
         extra={"data_type": data_type} if data_type else {},
     )
 

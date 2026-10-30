@@ -1,18 +1,16 @@
 """Store classes for data access layer."""
 
+from .asset import AssetsStore
 from .base import BaseStore
-from .exchange_rate import ExchangeRateStore
-from .fund import FundStore
+from .etf_premium import ETFPremiumStore
 from .gold import GoldReserveStore, GoldStore
 from .gold_supply_demand import GoldSupplyDemandStore
-from .gpr import GPRHistoryStore
 
 __all__ = [
+    "AssetsStore",
     "BaseStore",
-    "ExchangeRateStore",
-    "FundStore",
+    "ETFPremiumStore",
     "GoldReserveStore",
     "GoldStore",
     "GoldSupplyDemandStore",
-    "GPRHistoryStore",
 ]

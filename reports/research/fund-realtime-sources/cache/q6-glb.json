@@ -1,0 +1,22 @@
+{
+  "query": "China ETF IOPV real-time data API authorized vendor 2026",
+  "lane": "glb",
+  "results": [
+    {
+      "title": "Licensed Data Vendor List (SZSE)",
+      "url": "http://www.szsi.cn/cpfw/overseas/market/licensed/",
+      "description": "Shenzhen Stock Exchange official licensed overseas real-time market data vendor list. Note: Level 2 data license covers Level 1 data, and Level 1 data license covers delayed data. Updated on the 10th of each month.",
+      "source": "www.szsi.cn",
+      "engine": "duckduckgo",
+      "snippet": "Shenzhen Stock Exchange official licensed overseas real-time market data vendor list. Note: Level 2 data license covers Level 1 data, and Level 1 data license covers delayed data. Updated on the 10th of each month."
+    },
+    {
+      "title": "List of Information Vendors (Real-Time Market Data) - HKEX (PDF, 2024-02-29)",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing_/HKEX_IS_China-Lists/2024/20240229-RT-IV-List_c_E.pdf",
+      "description": "HKEX official list of licensed information vendors for China real-time market data; connection types incl. OAPI (OMnet Application Programming Interface), OMD-C SS Orion Market Data Securities Standard Datafeed, Mainland Market Data Hub (MMDH).",
+      "source": "www.hkex.com.hk",
+      "engine": "duckduckgo",
+      "snippet": "HKEX official list of licensed information vendors for China real-time market data; connection types incl. OAPI (OMnet Application Programming Interface), OMD-C SS Orion Market Data Securities Standard Datafeed, Mainland Market Data Hub (MMDH)."
+    }
+  ]
+}

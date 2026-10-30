@@ -1,15 +1,14 @@
 """AssetSearchService —— 统一资产搜索编排层。
 
-职责（design.md §5.1）：
+职责：
 1. **search**: DB 优先（>=3 条直返回）→ DB 不足触发 eastmoney suggest 兜底 → 回写 DB → 重查
-2. **refresh_master**: 全量刷新 asset_master（A股/港股/美股 + 全球指数 + funds 镜像），
+2. **refresh_master**: 全量刷新 assets（A股/港股/美股股票 + 市场指数 + 全球指数），
    单市场失败不阻塞其他（R12 显性化：返回 {target: rows_or_minus_1}）
-3. **sync_fund_mirror**: 把 funds 表镜像到 asset_master（委托 store.mirror_funds）
 
 依赖通过 constructor 注入（DI）：
-- ``asset_master_store``: AssetMasterStore（S1 已建）
-- ``akshare_scraper``: 已存在的 AkShareScraper 实例（S2 会扩展出 scrape_cn_stocks 等方法）
-- ``suggest_source``: EastmoneySuggestSource（S2 会建，可选 —— None 时跳过兜底）
+- ``assets_store``: AssetsStore（V5：assets 表，funds 已并入）
+- ``akshare_scraper``: 已存在的 AkShareScraper 实例（scrape_cn_stocks 等方法）
+- ``suggest_source``: EastmoneySuggestSource（可选 —— None 时跳过兜底）
 """
 
 from __future__ import annotations
@@ -18,13 +17,12 @@ from typing import TYPE_CHECKING
 
 from ..core.models import AssetMaster
 from ..core.models.base import AssetType, Market
-from ..core.stores.asset_master import AssetMasterStore
+from ..core.stores.asset import AssetsStore
 from ..utils.logger import get_logger
 from .scrapers.akshare_scraper import AkShareScraper
 
 if TYPE_CHECKING:
-    # Forward-only import: EastmoneySuggestSource 由 S2 创建。
-    # 在运行时为 None 也不影响本模块导入（DI 通过 constructor 注入）。
+    # Forward-only import: EastmoneySuggestSource（DI 通过 constructor 注入）
     from .scrapers.eastmoney_suggest_source import EastmoneySuggestSource
 
 logger = get_logger("fcli.asset_search")
@@ -33,12 +31,12 @@ logger = get_logger("fcli.asset_search")
 class AssetSearchService:
     """统一资产搜索服务（DB 优先 → eastmoney suggest 兜底 → 回写 DB）。
 
-    也提供全量刷新（refresh_master）和 funds 镜像同步（sync_fund_mirror）。
+    也提供全量刷新（refresh_master）。
     """
 
     def __init__(
         self,
-        asset_master_store: AssetMasterStore,
+        asset_master_store: AssetsStore,
         akshare_scraper: AkShareScraper,
         suggest_source: EastmoneySuggestSource | None = None,
     ):
@@ -100,10 +98,10 @@ class AssetSearchService:
     # -----------------------------------------------------------------
 
     async def refresh_master(self, markets: list[Market] | None = None) -> dict[str, int]:
-        """全量刷新 asset_master（A股/港股/美股股票 + 全球指数 + funds 镜像）。
+        """全量刷新 assets（A股/港股/美股股票 + 市场指数 + 全球指数）。
 
         Args:
-            markets: 限定刷新市场；None 表示全部 (CN/HK/US)。指数和 funds 镜像
+            markets: 限定刷新市场；None 表示全部 (CN/HK/US)。指数
                      不受 markets 过滤（始终全量执行）。
 
         Returns:
@@ -128,13 +126,6 @@ class AssetSearchService:
         # 2. A股市场指数 + 全球指数（指数不受 markets 过滤）
         result["cn_indices"] = await self._refresh_one("scrape_cn_indices", "cn_indices")
         result["global_indices"] = await self._refresh_one("scrape_global_indices", "global_indices")
-
-        # 3. funds 表镜像
-        try:
-            result["funds_mirror"] = await self.sync_fund_mirror()
-        except Exception as e:
-            logger.error(f"funds_mirror failed: {e}")
-            result["funds_mirror"] = -1
 
         return result
 
@@ -161,11 +152,3 @@ class AssetSearchService:
         except Exception as e:
             logger.error(f"{label}: upsert_batch failed: {e}")
             return -1
-
-    # -----------------------------------------------------------------
-    # funds 表镜像
-    # -----------------------------------------------------------------
-
-    async def sync_fund_mirror(self) -> int:
-        """委托 store.mirror_funds() —— 从 funds 表批量同步 FUND 镜像行。"""
-        return await self._store.mirror_funds()

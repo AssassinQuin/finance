@@ -1,0 +1,28 @@
+{
+  "query": "pingzhongdata 净值接口 失效 限制 反爬 2026",
+  "lane": "cn",
+  "results": [
+    {
+      "title": "使用requests库爬取天天基金网某基金从开始到现在的净值数据",
+      "url": "https://blog.csdn.net/mrkkmrkkk/article/details/111039574",
+      "description": "通过分析网页结构和使用Python的requests及正则表达式，自动获取指定基金每日的单位净值",
+      "engine": "csdn",
+      "published": "2020-12 (估，据文章ID)",
+      "snippet": "通过分析网页结构和使用Python的requests及正则表达式，自动获取指定基金每日的单位净值"
+    },
+    {
+      "title": "Python爬虫实战：批量获取天天基金历史净值并存入SQLite",
+      "url": "https://blog.csdn.net/weixin_28223453/article/details/165478988",
+      "description": "双接口（pingzhongdata与api.fund.eastmoney.com）对比选型、分页拉取、请求头与反爬控制、JSON/JS变量解析、增量更新",
+      "engine": "csdn",
+      "snippet": "双接口（pingzhongdata与api.fund.eastmoney.com）对比选型、分页拉取、请求头与反爬控制、JSON/JS变量解析、增量更新"
+    }
+  ],
+  "partial_failures": [
+    {
+      "engine": "sogou",
+      "code": "engine_error",
+      "message": "Sogou returned a verification or anti-bot page"
+    }
+  ]
+}

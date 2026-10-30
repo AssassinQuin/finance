@@ -8,7 +8,7 @@ from rich.console import Console
 from rich.table import Table
 
 from ..core.container import container
-from ..core.models import ETFPremiumHistory, Fund
+from ..core.models import AssetMaster, ETFPremiumHistory
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
 from .search import _parse_asset_types, _search
@@ -36,7 +36,7 @@ def main(ctx: typer.Context):
 async def _popular() -> None:
     async with container.session():
         with ConsolePresenter.status("获取热门基金..."):
-            funds: list[Fund] = []
+            funds: list[AssetMaster] = []
             for code in POPULAR_FUNDS:
                 fund = await container.fund_service.get_by_code(code)
                 if fund:
@@ -133,7 +133,7 @@ def update(
         ConsolePresenter.print_warning("未更新任何基金")
 
 
-async def _get_fund_detail(code: str) -> Fund | None:
+async def _get_fund_detail(code: str) -> AssetMaster | None:
     async with container.session():
         return await container.fund_service.get_by_code(code)
 

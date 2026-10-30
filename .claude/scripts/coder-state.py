@@ -16,6 +16,7 @@ Usage:
     coder-state.py archive
     coder-state.py abandon --reason <text>
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,6 +29,7 @@ from pathlib import Path
 
 # ---- 路径解析 ----
 
+
 def find_project_root(start: Path | None = None) -> Path:
     """从当前目录往上找含 .claude/ 的目录。"""
     p = start or Path.cwd()
@@ -37,6 +39,7 @@ def find_project_root(start: Path | None = None) -> Path:
         if p.parent == p:
             return Path.cwd()
         p = p.parent
+
 
 PROJECT_ROOT = find_project_root()
 STATE_DIR = PROJECT_ROOT / ".claude" / "coder-state"
@@ -51,7 +54,8 @@ def now_iso() -> str:
 
 def slugify(s: str) -> str:
     import re
-    s = re.sub(r'[^a-zA-Z0-9_-]+', '-', s.lower()).strip('-')
+
+    s = re.sub(r"[^a-zA-Z0-9_-]+", "-", s.lower()).strip("-")
     return s[:40] or "unnamed"
 
 
@@ -69,6 +73,7 @@ def user_signature(content: str) -> str:
 
 
 # ---- state 操作 ----
+
 
 def cmd_init(args):
     """初始化新 spec。"""
@@ -127,9 +132,15 @@ def cmd_show(args):
 
     # state_machine emoji（v7.4）
     sm_emojis = {
-        "new": "🆕", "triaging": "🔍", "designing": "🎨",
-        "implementing": "🔧", "reviewing": "🔬", "delivered": "📦",
-        "archived": "🗄️", "needs_info": "❓", "abandoned": "💀",
+        "new": "🆕",
+        "triaging": "🔍",
+        "designing": "🎨",
+        "implementing": "🔧",
+        "reviewing": "🔬",
+        "delivered": "📦",
+        "archived": "🗄️",
+        "needs_info": "❓",
+        "abandoned": "💀",
     }
     sm = state.get("state_machine", "new")
     sm_emoji = sm_emojis.get(sm, "❓")
@@ -149,7 +160,7 @@ def cmd_show(args):
         last_note = history[-1].get("note", "(无备注)") if history else "(无备注)"
         print(f"   ⚠️ needs_info 暂停态（from {prev}）")
         print(f"      待回答: {last_note}")
-        print(f"      恢复: bash coder-state.sh state-machine transition --target resume")
+        print("      恢复: bash coder-state.sh state-machine transition --target resume")
         print()
 
     print("   Phases:")
@@ -219,8 +230,19 @@ def cmd_update_phase(args):
 
     if status == "completed":
         # 自动推进 current_phase 到下一个（按预定义顺序）
-        order = ["Phase -1", "Phase 0", "Phase 0.5", "Phase 1", "Phase 2",
-                 "Phase 3", "Phase 4", "Phase 4.5", "Phase 5", "Phase 6", "Phase 7"]
+        order = [
+            "Phase -1",
+            "Phase 0",
+            "Phase 0.5",
+            "Phase 1",
+            "Phase 2",
+            "Phase 3",
+            "Phase 4",
+            "Phase 4.5",
+            "Phase 5",
+            "Phase 6",
+            "Phase 7",
+        ]
         try:
             idx = order.index(phase)
             state["current_phase"] = order[idx + 1] if idx + 1 < len(order) else phase
@@ -229,18 +251,18 @@ def cmd_update_phase(args):
 
     # v7.2 新增：state_machine 自动推进
     PHASE_TO_STATE = {
-        "Phase 0": "new",          # spec 创建中
-        "Phase 0.5": "triaging",   # 复用分析
-        "Phase 0.6": "triaging",   # bug 诊断
-        "Phase 1": "triaging",     # 元数据扫描
-        "Phase 2": "designing",    # 语言路由
+        "Phase 0": "new",  # spec 创建中
+        "Phase 0.5": "triaging",  # 复用分析
+        "Phase 0.6": "triaging",  # bug 诊断
+        "Phase 1": "triaging",  # 元数据扫描
+        "Phase 2": "designing",  # 语言路由
         "Phase 2.5": "designing",  # prototype
-        "Phase 3": "designing",    # 设计方案
-        "Phase 4": "implementing", # 执行
+        "Phase 3": "designing",  # 设计方案
+        "Phase 4": "implementing",  # 执行
         "Phase 4.5": "implementing",
-        "Phase 5": "reviewing",    # 验证
-        "Phase 6": "delivered",    # 持久化
-        "Phase 7": "archived",     # 归档
+        "Phase 5": "reviewing",  # 验证
+        "Phase 6": "delivered",  # 持久化
+        "Phase 7": "archived",  # 归档
     }
     if status == "in_progress" and phase in PHASE_TO_STATE:
         state["state_machine"] = PHASE_TO_STATE[phase]
@@ -301,11 +323,13 @@ def cmd_checkpoint(args):
         return 1
 
     phase = args.phase
-    state.setdefault("checkpoints", []).append({
-        "phase": phase,
-        "ts": now_iso(),
-        "note": args.note or "",
-    })
+    state.setdefault("checkpoints", []).append(
+        {
+            "phase": phase,
+            "ts": now_iso(),
+            "note": args.note or "",
+        }
+    )
     save_state(state)
     print(f"✅ checkpoint: {phase}")
     return 0
@@ -340,10 +364,10 @@ def cmd_archive(args):
     archive_md = spec_dir / "archive.md"
     summary = f"""# Archive: {spec_id}
 
-**Slug**: {state['spec_slug']}
-**Started**: {state['started_at']}
+**Slug**: {state["spec_slug"]}
+**Started**: {state["started_at"]}
 **Archived**: {now_iso()}
-**Final phase**: {state['current_phase']}
+**Final phase**: {state["current_phase"]}
 
 ## Phase 历史
 """
@@ -425,10 +449,14 @@ def cmd_state_machine(args):
             # 恢复成功
             state.pop("needs_info_prev_state", None)
             state["state_machine"] = needs_info_prev
-            state.setdefault("state_history", []).append({
-                "from": "needs_info", "to": needs_info_prev,
-                "ts": now_iso(), "note": args.note or f"resume from needs_info",
-            })
+            state.setdefault("state_history", []).append(
+                {
+                    "from": "needs_info",
+                    "to": needs_info_prev,
+                    "ts": now_iso(),
+                    "note": args.note or "resume from needs_info",
+                }
+            )
             save_state(state)
             print(f"✅ needs_info → {needs_info_prev} (resumed)")
             return 0
@@ -455,10 +483,14 @@ def cmd_state_machine(args):
 
         prev_state = state.get("state_machine")
         state["state_machine"] = target
-        state.setdefault("state_history", []).append({
-            "from": prev_state, "to": target, "ts": now_iso(),
-            "note": args.note or "",
-        })
+        state.setdefault("state_history", []).append(
+            {
+                "from": prev_state,
+                "to": target,
+                "ts": now_iso(),
+                "note": args.note or "",
+            }
+        )
         save_state(state)
         print(f"✅ {prev_state} → {target}")
         return 0
@@ -467,6 +499,7 @@ def cmd_state_machine(args):
 
 
 # ---- main ----
+
 
 def main():
     parser = argparse.ArgumentParser(description="coder v6.0 state 管理")
@@ -517,10 +550,22 @@ def main():
     # v7.2 新增：state machine
     p_sm = sub.add_parser("state-machine", help="spec 状态机查询 / 转换（v7.2）")
     p_sm.add_argument("action", choices=["show", "transition"])
-    p_sm.add_argument("--target", help="目标 state（transition）",
-                      choices=["new", "triaging", "designing", "implementing",
-                               "reviewing", "delivered", "archived",
-                               "needs_info", "abandoned", "resume"])
+    p_sm.add_argument(
+        "--target",
+        help="目标 state（transition）",
+        choices=[
+            "new",
+            "triaging",
+            "designing",
+            "implementing",
+            "reviewing",
+            "delivered",
+            "archived",
+            "needs_info",
+            "abandoned",
+            "resume",
+        ],
+    )
     p_sm.add_argument("--note", help="转换备注")
     p_sm.set_defaults(func=cmd_state_machine)
 

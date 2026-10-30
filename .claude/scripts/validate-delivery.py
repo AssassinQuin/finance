@@ -7,6 +7,7 @@
 Usage:
     validate-delivery.py <agent-output.md> [--git-diff] [--allowed-deps <comma-sep>]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -68,7 +69,7 @@ def extract_delivery_yaml(content: str) -> str | None:
     matches = pattern.findall(content)
     # 从后往前找含 delivery: 的
     for m in reversed(matches):
-        if re.search(r'(?m)^delivery:', m):
+        if re.search(r"(?m)^delivery:", m):
             return m
     return None
 
@@ -78,9 +79,7 @@ def get_git_diff_files() -> set[str]:
     files = set()
     try:
         # staged + unstaged
-        out = subprocess.check_output(
-            ["git", "diff", "--name-only", "HEAD"], stderr=subprocess.DEVNULL
-        ).decode()
+        out = subprocess.check_output(["git", "diff", "--name-only", "HEAD"], stderr=subprocess.DEVNULL).decode()
         files.update(out.strip().splitlines())
         # untracked
         out = subprocess.check_output(
@@ -92,8 +91,7 @@ def get_git_diff_files() -> set[str]:
     return {f for f in files if f}
 
 
-def validate(delivery_yaml: str, actual_files: set[str] | None,
-             allowed_deps: set[str]) -> tuple[bool, list[str]]:
+def validate(delivery_yaml: str, actual_files: set[str] | None, allowed_deps: set[str]) -> tuple[bool, list[str]]:
     """返回 (is_valid, violations)。"""
     violations: list[str] = []
 
@@ -134,16 +132,17 @@ def validate(delivery_yaml: str, actual_files: set[str] | None,
 
     # 规则 3: drift_score < 0.4
     drift = outputs.get("drift_score", 0)
-    if isinstance(drift, (int, float)) and drift >= 0.4:
-        violations.append(
-            f"drift_score={drift} ≥ 0.4，触发 adaptive control（需 oracle 重新分解）"
-        )
+    if isinstance(drift, int | float) and drift >= 0.4:
+        violations.append(f"drift_score={drift} ≥ 0.4，触发 adaptive control（需 oracle 重新分解）")
 
     # 规则 4: verification_self 至少 1 PASS（v7.3 含 tests 严格校验）
     verification = d["verification_self"]
-    pass_count = sum(1 for k in VERIFICATION_KEYS
-                     if str(verification.get(k, "")).upper() == "PASS"
-                     or (k == "tests" and _tests_field_pass(verification.get(k, ""))))
+    pass_count = sum(
+        1
+        for k in VERIFICATION_KEYS
+        if str(verification.get(k, "")).upper() == "PASS"
+        or (k == "tests" and _tests_field_pass(verification.get(k, "")))
+    )
 
     # v7.3: tests 字段如果是 dict，强校验 pytest 真跑了
     tests = verification.get("tests")
@@ -174,24 +173,18 @@ def validate(delivery_yaml: str, actual_files: set[str] | None,
                 violations.append(f"tests 有 {failed} 个失败用例，delivery=incomplete")
 
     if pass_count < 1:
-        violations.append(
-            f"verification_self 至少 1 项 PASS（当前 {pass_count}/{len(VERIFICATION_KEYS)}）"
-        )
+        violations.append(f"verification_self 至少 1 项 PASS（当前 {pass_count}/{len(VERIFICATION_KEYS)}）")
 
     # 规则 5: new_dependencies
     new_deps = set(outputs.get("new_dependencies", []))
     if new_deps and not new_deps.issubset(allowed_deps):
         illegal = new_deps - allowed_deps
-        violations.append(
-            f"new_dependencies 含未在 spec.allowed_deps 的依赖: {sorted(illegal)}"
-        )
+        violations.append(f"new_dependencies 含未在 spec.allowed_deps 的依赖: {sorted(illegal)}")
 
     # 规则 6: known_caveats < 5
     caveats = d.get("known_caveats", [])
     if isinstance(caveats, list) and len(caveats) >= 5:
-        violations.append(
-            f"known_caveats 数量 {len(caveats)} ≥ 5，建议拆任务或先解决部分"
-        )
+        violations.append(f"known_caveats 数量 {len(caveats)} ≥ 5，建议拆任务或先解决部分")
 
     # 规则 7: handoff.to_reviewer.focus_areas 至少 1 项
     handoff = d["handoff"]
@@ -206,18 +199,15 @@ def validate(delivery_yaml: str, actual_files: set[str] | None,
 def main():
     parser = argparse.ArgumentParser(description="Phase 4.5 子 agent delivery 校验")
     parser.add_argument("agent_output", help="子 agent 输出文件（.md）")
-    parser.add_argument("--git-diff", action="store_true",
-                        help="对比 git diff 实际文件")
-    parser.add_argument("--allowed-deps", default="",
-                        help="spec 允许的新依赖（逗号分隔）")
+    parser.add_argument("--git-diff", action="store_true", help="对比 git diff 实际文件")
+    parser.add_argument("--allowed-deps", default="", help="spec 允许的新依赖（逗号分隔）")
     args = parser.parse_args()
 
     content = Path(args.agent_output).read_text(encoding="utf-8")
     delivery_yaml = extract_delivery_yaml(content)
 
     if not delivery_yaml:
-        print("❌ BLOCK: 末尾未找到 delivery YAML 块（```yaml ... ``` 含 'delivery:'）",
-              file=sys.stderr)
+        print("❌ BLOCK: 末尾未找到 delivery YAML 块（```yaml ... ``` 含 'delivery:'）", file=sys.stderr)
         print("   子 agent 必须按 templates/delivery-schema.yaml 格式输出", file=sys.stderr)
         return 1
 

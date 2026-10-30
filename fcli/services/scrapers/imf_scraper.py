@@ -22,7 +22,7 @@ from dateutil.relativedelta import relativedelta
 
 from fcli.core.config import Settings
 from fcli.core.models.base import SOURCE_IMF
-from fcli.core.models.gold import GoldReserve
+from fcli.core.models.gold import GOLD_COUNTRY_CODES, GoldReserve
 from fcli.infra.http_client import HttpClient
 from fcli.utils.logger import get_logger
 from fcli.utils.time_util import MONTH_FORMAT, utcnow
@@ -72,55 +72,8 @@ class IMFScraper:
     MAX_RETRIES = 3
     DNS_FAIL_THRESHOLD = 3  # consecutive DNS failures before circuit breaks
 
-    GOLD_COUNTRY_CODES: dict[str, str] = {
-        "USA": "美国",
-        "DEU": "德国",
-        "IMF": "国际货币基金组织",
-        "ITA": "意大利",
-        "FRA": "法国",
-        "RUS": "俄罗斯",
-        "CHN": "中国",
-        "CHE": "瑞士",
-        "JPN": "日本",
-        "IND": "印度",
-        "TUR": "土耳其",
-        "NLD": "荷兰",
-        "SAU": "沙特阿拉伯",
-        "GBR": "英国",
-        "LBN": "黎巴嫩",
-        "KAZ": "哈萨克斯坦",
-        "PRT": "葡萄牙",
-        "UZB": "乌兹别克斯坦",
-        "AUT": "奥地利",
-        "SGP": "新加坡",
-        "KOR": "韩国",
-        "BRA": "巴西",
-        "BEL": "比利时",
-        "ARG": "阿根廷",
-        "THA": "泰国",
-        "VEN": "委内瑞拉",
-        "MEX": "墨西哥",
-        "SWE": "瑞典",
-        "POL": "波兰",
-        "AUS": "澳大利亚",
-        "PHL": "菲律宾",
-        "IDN": "印度尼西亚",
-        "MYS": "马来西亚",
-        "CAN": "加拿大",
-        "ESP": "西班牙",
-        "FIN": "芬兰",
-        "NOR": "挪威",
-        "DNK": "丹麦",
-        "CZE": "捷克",
-        "HUN": "匈牙利",
-        "ROU": "罗马尼亚",
-        "GRC": "希腊",
-        "ISR": "以色列",
-        "EGY": "埃及",
-        "ZAF": "南非",
-        "NGA": "尼日利亚",
-        "VNM": "越南",
-    }
+    # V5：权威映射移至 models/gold.py；保留类属性别名兼容 IMFScraper.GOLD_COUNTRY_CODES 引用
+    GOLD_COUNTRY_CODES = GOLD_COUNTRY_CODES
 
     def __init__(
         self,

@@ -14,7 +14,7 @@ class ETFPremiumStore(BaseStore[ETFPremiumHistory]):
         data = dict(row)
         return ETFPremiumHistory(
             etf_code=data["etf_code"],
-            etf_name=data["etf_name"],
+            etf_name=data.get("etf_name") or "",
             trade_date=data["trade_date"],
             close_price=float(data["close_price"]),
             nav=float(data["nav"]),
@@ -29,8 +29,7 @@ class ETFPremiumStore(BaseStore[ETFPremiumHistory]):
         await Database.execute(
             """
             CREATE TABLE IF NOT EXISTS etf_premium_history (
-                etf_code VARCHAR(20) NOT NULL,
-                etf_name VARCHAR(100) NOT NULL,
+                etf_code TEXT NOT NULL,
                 trade_date DATE NOT NULL,
                 close_price NUMERIC(15, 6) NOT NULL CHECK (close_price > 0),
                 nav NUMERIC(15, 6) NOT NULL CHECK (nav > 0),
@@ -52,10 +51,9 @@ class ETFPremiumStore(BaseStore[ETFPremiumHistory]):
         count = await self._safe_execute_many(
             """
             INSERT INTO etf_premium_history
-                (etf_code, etf_name, trade_date, close_price, nav, premium_rate)
-            VALUES ($1, $2, $3, $4, $5, $6)
+                (etf_code, trade_date, close_price, nav, premium_rate)
+            VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (etf_code, trade_date) DO UPDATE SET
-                etf_name = EXCLUDED.etf_name,
                 close_price = EXCLUDED.close_price,
                 nav = EXCLUDED.nav,
                 premium_rate = EXCLUDED.premium_rate,
@@ -64,7 +62,6 @@ class ETFPremiumStore(BaseStore[ETFPremiumHistory]):
             [
                 (
                     record.etf_code,
-                    record.etf_name,
                     record.trade_date,
                     record.close_price,
                     record.nav,
@@ -84,7 +81,7 @@ class ETFPremiumStore(BaseStore[ETFPremiumHistory]):
         placeholders = ", ".join(f"${index + 2}" for index in range(len(codes)))
         return await self._fetch_all(
             f"""
-            SELECT etf_code, etf_name, trade_date, close_price, nav, premium_rate, fetched_at
+            SELECT etf_code, trade_date, close_price, nav, premium_rate, fetched_at
             FROM etf_premium_history
             WHERE etf_code IN ({placeholders})
             ORDER BY trade_date DESC, etf_code

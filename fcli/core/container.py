@@ -17,15 +17,13 @@ from .interfaces.storage import StorageABC
 from .storage import FileStorage
 
 if TYPE_CHECKING:
-    from ..core.stores.asset_master import AssetMasterStore
+    from ..core.stores.asset import AssetsStore
     from ..services.asset_search_service import AssetSearchService
     from ..services.etf_premium_service import ETFPremiumService
-    from ..services.fcpi_service import FCPIService
     from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
     from ..services.gold_reserve_service import GoldReserveService
     from ..services.gold_supply_demand_service import GoldSupplyDemandService
-    from ..services.gpr_service import GPRService
     from ..services.quote_service import QuoteService
     from ..services.scrapers.akshare_scraper import AkShareScraper
     from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
@@ -52,12 +50,10 @@ class Container:
         self._gold_reserve_service: GoldReserveService | None = None
         self._gold_supply_demand_service: GoldSupplyDemandService | None = None
         self._forex_service: ForexService | None = None
-        self._gpr_service: GPRService | None = None
-        self._fcpi_service: FCPIService | None = None
         self._etf_premium_service: ETFPremiumService | None = None
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
-        self._asset_master_store: AssetMasterStore | None = None
+        self._assets_store: AssetsStore | None = None
         self._akshare_scraper: AkShareScraper | None = None
         self._eastmoney_suggest_source: EastmoneySuggestSource | None = None
         self._asset_search_service: AssetSearchService | None = None
@@ -160,7 +156,6 @@ class Container:
     @property
     def forex_service(self) -> ForexService:
         if self._forex_service is None:
-            from ..core.stores.exchange_rate import ExchangeRateStore
             from ..services.forex_service import ForexService
             from ..services.scrapers.exchangerate_source import ExchangeRateSource
             from ..services.scrapers.frankfurter_source import FrankfurterSource
@@ -171,40 +166,11 @@ class Container:
             ]
             self._forex_service = ForexService(
                 sources=sources,
-                exchange_rate_store=ExchangeRateStore(),
                 cache_backend=self.cache,
                 settings=self._config,
                 client=self.http_client,
             )
         return self._forex_service
-
-    @property
-    def gpr_service(self) -> GPRService:
-        if self._gpr_service is None:
-            from ..core.stores.gpr import GPRHistoryStore
-            from ..services.gpr_service import GPRService
-            from ..services.scrapers.gpr_scraper import GPRScraper
-
-            self._gpr_service = GPRService(
-                gpr_history_store=GPRHistoryStore(),
-                settings=self._config,
-                gpr_scraper=GPRScraper(),
-            )
-        return self._gpr_service
-
-    @property
-    def fcpi_service(self) -> FCPIService:
-        if self._fcpi_service is None:
-            from ..core.stores.fcpi import FCPIHistoryStore
-            from ..services.fcpi_service import FCPIService
-            from ..services.scrapers.fcpi_scraper import FCPIScraper
-
-            self._fcpi_service = FCPIService(
-                fcpi_history_store=FCPIHistoryStore(),
-                settings=self._config,
-                fcpi_scraper=FCPIScraper(),
-            )
-        return self._fcpi_service
 
     @property
     def etf_premium_service(self) -> ETFPremiumService:
@@ -230,12 +196,11 @@ class Container:
     @property
     def fund_service(self) -> FundService:
         if self._fund_service is None:
-            from ..core.stores.fund import FundStore
             from ..services.fund_service import FundService
             from ..services.scrapers.fund_scraper import FundScraper
 
             self._fund_service = FundService(
-                fund_store=FundStore(),
+                assets_store=self.assets_store,
                 fund_scraper=FundScraper(),
             )
         return self._fund_service
@@ -258,12 +223,12 @@ class Container:
         return self._watchlist_service
 
     @property
-    def asset_master_store(self) -> AssetMasterStore:
-        if self._asset_master_store is None:
-            from ..core.stores.asset_master import AssetMasterStore
+    def assets_store(self) -> AssetsStore:
+        if self._assets_store is None:
+            from ..core.stores.asset import AssetsStore
 
-            self._asset_master_store = AssetMasterStore()
-        return self._asset_master_store
+            self._assets_store = AssetsStore()
+        return self._assets_store
 
     @property
     def akshare_scraper(self) -> AkShareScraper:
@@ -292,7 +257,7 @@ class Container:
             from ..services.asset_search_service import AssetSearchService
 
             self._asset_search_service = AssetSearchService(
-                asset_master_store=self.asset_master_store,
+                asset_master_store=self.assets_store,
                 akshare_scraper=self.akshare_scraper,
                 suggest_source=self.eastmoney_suggest_source,
             )

@@ -10,7 +10,6 @@ from ..core.config import Settings, config
 from ..core.interfaces.cache import CacheABC
 from ..core.interfaces.source import ForexSourceABC
 from ..core.models import ExchangeRate
-from ..core.stores.exchange_rate import ExchangeRateStore
 from ..infra.http_client import HttpClient, http_client
 from ..utils.currency import COMMON_CURRENCIES
 
@@ -19,13 +18,11 @@ class ForexService:
     def __init__(
         self,
         sources: list[ForexSourceABC],
-        exchange_rate_store: ExchangeRateStore,
         cache_backend: CacheABC | None = None,
         settings: Settings | None = None,
         client: HttpClient | None = None,
     ):
         self._sources = sources
-        self._exchange_rate_store = exchange_rate_store
         self._cache = cache_backend or FileCache()
         self._config = settings or config
         self._http_client = client or http_client
@@ -64,7 +61,6 @@ class ForexService:
                         },
                         self._config.cache.forex_ttl,
                     )
-                    await self._exchange_rate_store.save(rate)
                     return rate
 
             except Exception:

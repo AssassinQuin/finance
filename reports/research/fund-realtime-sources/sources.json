@@ -1,0 +1,10 @@
+[
+  {"id": "S1", "title": "cn-funds-mcp issue #1「不能用了」（fundgz）", "url": "https://github.com/smallke/cn-funds-mcp/issues/1", "lane": "github", "published": "2026-07-24"},
+  {"id": "S2", "title": "GoFundBot issue #10「实时估值的接口不存在」", "url": "https://github.com/Sebastian6848/GoFundBot/issues/10", "lane": "github", "published": "2026-07-22"},
+  {"id": "S3", "title": "lilac-xky/Fund ISSUE-025「数据源失效降级与多源探活加固」", "url": "https://github.com/lilac-xky/Fund/issues/25", "lane": "github", "published": "2026-10-23"},
+  {"id": "S4", "title": "leek-fund master src/explorer/fundService.ts", "url": "https://github.com/LeekHub/leek-fund/blob/master/src/explorer/fundService.ts", "lane": "github", "published": "2026-06-30(最近提交)"},
+  {"id": "S5", "title": "xalpha master xalpha/realtime.py", "url": "https://github.com/refraction-ray/xalpha/blob/master/xalpha/realtime.py", "lane": "github", "published": "2026-07-25(最近提交)"},
+  {"id": "S6", "title": "SZSI Licensed Data Vendor List（深交所授权数据商名录）", "url": "http://www.szsi.cn/cpfw/overseas/market/licensed/", "lane": "glb", "published": "2026-09-11(页面更新)"},
+  {"id": "S8", "title": "易天富基金网 实时估值页 + getfundguzhi 接口（实测）", "url": "https://www.etf88.com/datacenter/jj/jjdata_gz_index.html", "lane": "cn", "published": "2026-10-30(实测)"},
+  {"id": "S9", "title": "fundgz/pingzhongdata 一手探测（orchestrator）", "url": "https://fundgz.1234567.com.cn/js/000001.js", "lane": "human", "published": "2026-10-30(实测)"}
+]

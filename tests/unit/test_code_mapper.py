@@ -45,7 +45,7 @@ class TestInferType:
             # 股票（默认）
             ("600519", AssetType.STOCK),
             ("000001", AssetType.STOCK),  # 0 开头歧义，infer_type 默认 STOCK
-            ("00700", AssetType.STOCK),   # HK 5 位
+            ("00700", AssetType.STOCK),  # HK 5 位
             ("AAPL", AssetType.STOCK),
         ],
     )
@@ -57,15 +57,15 @@ class TestIsFundAmbiguous:
     @pytest.mark.parametrize(
         "code,expected",
         [
-            ("000001", True),   # 0 开头 6 位
+            ("000001", True),  # 0 开头 6 位
             ("000218", True),
             ("007605", True),
             ("012708", True),
             ("159001", False),  # 1 开头
             ("600519", False),  # 6 开头
-            ("00700", False),   # 5 位（HK）
-            ("AAPL", False),    # 字母
-            ("0", False),       # 太短
+            ("00700", False),  # 5 位（HK）
+            ("AAPL", False),  # 字母
+            ("0", False),  # 太短
         ],
     )
     def test_is_fund_ambiguous(self, code, expected):

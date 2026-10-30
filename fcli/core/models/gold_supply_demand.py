@@ -1,16 +1,13 @@
-"""Gold supply and demand quarterly data model."""
-
-from datetime import datetime
+"""Gold supply and demand quarterly data model (V5)."""
 
 from pydantic import BaseModel, ConfigDict
 
 
 class GoldSupplyDemand(BaseModel):
-    """Gold supply/demand data model matching wide fact table."""
+    """Gold supply/demand quarterly data（WGC 报告值；派生列不落库）."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: int | None = None
     year: int
     quarter: int
     period: str = ""
@@ -27,11 +24,6 @@ class GoldSupplyDemand(BaseModel):
     otc_investment: float | None = None
     central_banks: float | None = None
     total_demand: float | None = None
-    supply_demand_balance: float | None = None
-    price_avg_usd: float | None = None
-
-    data_source: str = "WGC"
-    fetch_time: datetime | None = None
 
     def to_display_dict(self) -> dict:
         return {
@@ -56,6 +48,4 @@ class GoldSupplyDemand(BaseModel):
                 "central_banks": self.central_banks,
                 "total": self.total_demand,
             },
-            "price_avg": self.price_avg_usd,
-            "source": self.data_source or "WGC",
         }

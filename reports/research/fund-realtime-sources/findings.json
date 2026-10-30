@@ -1,0 +1,259 @@
+{
+  "topic": "基金实时信息获取方式调研",
+  "date": "2026-10-30",
+  "mode": "deep",
+  "sub_questions": [
+    {
+      "id": "q1",
+      "question": "当前项目已经支持哪些基金行情来源，分别覆盖场内ETF/LOF与场外基金？",
+      "tier": "core",
+      "status": "answered"
+    },
+    {
+      "id": "q2",
+      "question": "中国场内ETF/LOF实时行情和IOPV有哪些官方或授权商业获取方式？",
+      "tier": "core",
+      "status": "partial"
+    },
+    {
+      "id": "q3",
+      "question": "中国公开网页、非官方接口和开源库中有哪些仍可获取基金实时/估值数据？",
+      "tier": "core",
+      "status": "answered"
+    },
+    {
+      "id": "q4",
+      "question": "天天基金fundgz实时估值接口在2026年的可用性如何？",
+      "tier": "core",
+      "status": "answered"
+    },
+    {
+      "id": "q5",
+      "question": "全球ETF与共同基金有哪些实时、延迟或日频NAV数据API？",
+      "tier": "core",
+      "status": "partial"
+    },
+    {
+      "id": "q6",
+      "question": "对场外开放式基金，是否可能实现可信的盘中实时估值，需使用哪些替代方法？",
+      "tier": "core",
+      "status": "answered"
+    }
+  ],
+  "findings": [
+    {
+      "claim": "fundgz 实时估值通道已死亡：一手探测返回 HTTP 200 + 「页面未找到-东方财富网」HTML 错误页（软404，资源级下线语义），并有 4 个相互独立的二手来源交叉（2026-07-22 GoFundBot「返回不存在」、2026-07-24 cn-funds-mcp「不能用了」、2026-10-23 lilac Fund 立项文档「fundgz 已失效」、本项目代码注释）",
+      "sub_question": "q4",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "https://fundgz.1234567.com.cn/js/000001.js",
+          "lane": "human"
+        },
+        {
+          "url": "https://github.com/Sebastian6848/GoFundBot/issues/10",
+          "lane": "github"
+        },
+        {
+          "url": "https://github.com/smallke/cn-funds-mcp/issues/1",
+          "lane": "github"
+        },
+        {
+          "url": "https://github.com/lilac-xky/Fund/issues/25",
+          "lane": "github"
+        }
+      ]
+    },
+    {
+      "claim": "失效时间线只能确证「不晚于 2026-07-22」；「2026-01 被监管全面下架」出自本项目代码注释，单源无引用，2026-01 至 07 存在证据空窗，且 200+软404 的失败语义无法反推监管归因",
+      "sub_question": "q4",
+      "confidence": "low",
+      "evidence": [
+        {
+          "url": "https://github.com/Sebastian6848/GoFundBot/issues/10",
+          "lane": "github"
+        }
+      ]
+    },
+    {
+      "claim": "pingzhongdata 日净值接口当前存活（一手探测 HTTP 200、764KB、完整 Data_netWorthTrend 序列），是场外基金事实上的主流免费替代；但 lilac Fund 的 TECH-PRD 将其与中证静态文件并列为「非正式 API 同类风险」",
+      "sub_question": "q3",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "https://fund.eastmoney.com/pingzhongdata/000001.js",
+          "lane": "human"
+        },
+        {
+          "url": "https://github.com/lilac-xky/Fund/issues/25",
+          "lane": "github"
+        }
+      ]
+    },
+    {
+      "claim": "开源生态（leek-fund 3.8k★、xalpha 2.7k★、Qbot 18.7k★ 等）master 分支仍集成 fundgz 调用，全部属于未修复的存量代码残留（leek-fund 写死 2020 年时间戳、xalpha 模块已整体 deprecated），不构成可用性证据——fundgz 之死至少打断了 4+ 个下游项目",
+      "sub_question": "q3",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "https://github.com/LeekHub/leek-fund/blob/master/src/explorer/fundService.ts",
+          "lane": "github"
+        },
+        {
+          "url": "https://github.com/refraction-ray/xalpha/blob/master/xalpha/realtime.py",
+          "lane": "github"
+        }
+      ]
+    },
+    {
+      "claim": "易天富（etf88.com）2026-10-30 当天实测存活：免登录 JSON 接口 /fundcode/getfundguzhi 返回分钟级估计净值（gz_update_time=2026-10-30 13:13），自建估算模型（季报持仓×实时行情）并自带偏离度对账、可信度分级（gzrisk_level/using_alt_estimate/report_age_days 字段组）；证明「实时估值」品类未死，死的是 fundgz 这一条通道",
+      "sub_question": "q6",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "https://www.etf88.com/datacenter/jj/jjdata_gz_index.html",
+          "lane": "cn"
+        }
+      ]
+    },
+    {
+      "claim": "深市官方实时行情授权体系（SZSI）：124 家授权数据商（2026-09-11 更新、每月10日刷新），层级 L2>L1>延迟>基础，Vendor License / End User License 双轨申请（szsi_mds@szse.cn），东方财富/同花顺/华泰等持 L2；但名录页无 IOPV/ETF 专列，IOPV 授权范围未确认，沪市 SSE 未取证",
+      "sub_question": "q2",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "http://www.szsi.cn/cpfw/overseas/market/licensed/",
+          "lane": "glb"
+        }
+      ]
+    },
+    {
+      "claim": "lilac Fund（2026-10 立项）给出了数据源死亡的工程应对蓝本：适配器接口化+统一失败语义、上游结构变化检测（字段缺失告警而非静默空）、降级矩阵文档化、取数失败历史留痕——对多源行情架构直接可借鉴",
+      "sub_question": "q6",
+      "confidence": "high",
+      "evidence": [
+        {
+          "url": "https://github.com/lilac-xky/Fund/issues/25",
+          "lane": "github"
+        }
+      ]
+    }
+  ],
+  "strongest_objection": "报告核心失效结论此前全为二手证据（verifier lead 指出 0 次一手探测），已由编排者当日一手探测补齐（fundgz=200+软404、pingzhongdata=正常）。剩余最强反驳：易天富等第三方估值服务依赖非正式接口与自建模型——单站点、无第二来源交叉验证、响应字段自曝模型脆弱性（using_alt_estimate/report_age_days），作为长期依赖的置信度只有 low-medium；其免登录接口随时可能步 fundgz 后尘。",
+  "gaps": [
+    "IOPV 获取路径证据薄弱：Ptrade IOPV 实战文被微信风控拦截（三通道抓取全败），仅有搜索摘要级线索（券商 Level1/2 快照含 iopv 字段、各券商命名不同）；SZSI 名录无 IOPV 专列，授权范围未确认",
+    "沪市 SSE 授权数据商名录未取证（当前官方渠道结论仅覆盖深市 SZSI）",
+    "「2026-01 失效时间」与「监管归因」单源存疑：2026-01 至 2026-07-22 间无带日期证据（Wayback 快照或时间戳 issue 可补）",
+    "q5 全球 intraday NAV API：两轮检索（sogou 反爬×3、bing 误解析）未见权威文档，属残缺引擎上的负面结论，非穷尽检索",
+    "lilac Fund 的四个适配器具体数据源在其前置 ISSUE-004~007，本轮未读取",
+    "易天富接口的字段稳定性/限频策略未做多次采样验证"
+  ],
+  "meta": {
+    "requested_mode": "deep",
+    "effective_mode": "deep",
+    "reused_queries": 0,
+    "fresh_queries": 12,
+    "empty_queries": 1,
+    "read_url_count": 7,
+    "read_url_budget": 8,
+    "prime_calls": 0,
+    "lane_health": "cn:部分降级(sogou反爬,candidate靠csdn/juejin补) / glb:ok(bing主,duckduckgo补,brave 429) / github:ok(gh CLI) / zhihu:未用 / prime:未用(预算保留)",
+    "model_usage": {
+      "search": {
+        "requested_model": "glm-5.3-flash",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3",
+        "fallback_effort": "high",
+        "actual_model": "glm-5.3-flash",
+        "actual_effort": "high"
+      },
+      "reader": {
+        "requested_model": "glm-5.3-flash",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3",
+        "fallback_effort": "high",
+        "actual_model": "glm-5.3-flash",
+        "actual_effort": "high"
+      },
+      "github": {
+        "requested_model": "glm-5.3",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3-flash",
+        "fallback_effort": "max",
+        "actual_model": "glm-5.3",
+        "actual_effort": "high"
+      },
+      "verifier": {
+        "requested_model": "glm-5.3",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3-flash",
+        "fallback_effort": "max",
+        "actual_model": "glm-5.3",
+        "actual_effort": "high"
+      },
+      "verifier_search": {
+        "requested_model": "glm-5.3-flash",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3",
+        "fallback_effort": "high",
+        "actual_model": "glm-5.3-flash",
+        "actual_effort": "high"
+      },
+      "verifier_reader": {
+        "requested_model": "glm-5.3-flash",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3",
+        "fallback_effort": "high",
+        "actual_model": "glm-5.3-flash",
+        "actual_effort": "high"
+      },
+      "synthesis": {
+        "requested_model": "glm-5.3",
+        "requested_effort": "high",
+        "fallback_model": "glm-5.3-flash",
+        "fallback_effort": "max",
+        "actual_model": "glm-5.3",
+        "actual_effort": "high"
+      }
+    },
+    "read_urls": [
+      "https://github.com/smallke/cn-funds-mcp/issues/1",
+      "https://github.com/Sebastian6848/GoFundBot/issues/10",
+      "https://github.com/lilac-xky/Fund/issues/25",
+      "https://github.com/LeekHub/leek-fund/blob/master/src/explorer/fundService.ts",
+      "https://github.com/refraction-ray/xalpha/blob/master/xalpha/realtime.py",
+      "http://www.szsi.cn/cpfw/overseas/market/licensed/",
+      "https://www.etf88.com/datacenter/jj/jjdata_gz_index.html"
+    ],
+    "rejected_urls": [
+      {
+        "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Market-Data-Services/Real-Time-Data-Services/Data-Licensing_/HKEX_IS_China-Lists/2024/20240229-RT-IV-List_c_E.pdf",
+        "reason": "2024 旧版 PDF，SZSI 名录已覆盖结论框架，读取成本高"
+      },
+      {
+        "url": "http://mp.weixin.qq.com/s?src=11&timestamp=1793336384...",
+        "reason": "Ptrade IOPV 文：签名临时链接被微信风控拦截，三通道抓取全败"
+      },
+      {
+        "url": "https://zhuanlan.zhihu.com/p/1991242676285236697",
+        "reason": "2026 ETF 市场背景文，非 API 资料源，噪音"
+      },
+      {
+        "url": "http://www.etf.com.cn/",
+        "reason": "门户站，snippet 无 API 证据"
+      },
+      {
+        "url": "https://www.jijindou.com/etf",
+        "reason": "净值查询门户，是否提供 intraday API 未验证且无文档线索"
+      },
+      {
+        "url": "https://hackernoon.com/12-must-have-financial-market-apis-for-real-time-insights-in-2026",
+        "reason": "泛行情 API 盘点，非中国场外基金估值，低相关"
+      }
+    ],
+    "degradations": "cn lane sogou 全程反爬（候选靠 csdn/juejin/issue 检索补位）；glb brave 429；微信 Ptrade 文风控失败。均已在结论置信度中体现",
+    "task_dir": "reports/research/fund-realtime-sources",
+    "contrarian_run": true,
+    "harness_note": "harness 无 glm 模型名：flash→haiku、base→sonnet 映射，能力等级一致"
+  }
+}

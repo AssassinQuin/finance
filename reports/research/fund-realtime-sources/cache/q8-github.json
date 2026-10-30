@@ -1,0 +1,136 @@
+{
+  "query": "fundgz code",
+  "lane": "github",
+  "results": [
+    {
+      "path": "web/src/api/fundgz.ts",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxMTY4MjkxNDI4",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "crispyChicken999/fund-helper-vscode",
+        "url": "https://github.com/crispyChicken999/fund-helper-vscode"
+      },
+      "url": "https://github.com/crispyChicken999/fund-helper-vscode/blob/HEAD/web/src/api/fundgz.ts",
+      "title": "web/src/api/fundgz.ts",
+      "snippet": "crispyChicken999/fund-helper-vscode"
+    },
+    {
+      "path": "7.爬取天天基金网所有基金数据/README.md",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxNzUzNjYxNTU=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "shengqiangzhang/examples-of-web-crawlers",
+        "url": "https://github.com/shengqiangzhang/examples-of-web-crawlers"
+      },
+      "url": "https://github.com/shengqiangzhang/examples-of-web-crawlers/blob/HEAD/7.爬取天天基金网所有基金数据/README.md",
+      "title": "7.爬取天天基金网所有基金数据/README.md",
+      "snippet": "shengqiangzhang/examples-of-web-crawlers"
+    },
+    {
+      "path": "7.爬取天天基金网所有基金数据/main.py",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxNzUzNjYxNTU=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "shengqiangzhang/examples-of-web-crawlers",
+        "url": "https://github.com/shengqiangzhang/examples-of-web-crawlers"
+      },
+      "url": "https://github.com/shengqiangzhang/examples-of-web-crawlers/blob/HEAD/7.爬取天天基金网所有基金数据/main.py",
+      "title": "7.爬取天天基金网所有基金数据/main.py",
+      "snippet": "shengqiangzhang/examples-of-web-crawlers"
+    },
+    {
+      "path": "development.md",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkyODQzOTc5NzY=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "LeekHub/leek-fund",
+        "url": "https://github.com/LeekHub/leek-fund"
+      },
+      "url": "https://github.com/LeekHub/leek-fund/blob/HEAD/development.md",
+      "title": "development.md",
+      "snippet": "LeekHub/leek-fund"
+    },
+    {
+      "path": "pyfunds/backtest/xalpha/realtime.py",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnk1Njk1MDkwNDk=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "UFund-Me/Qbot",
+        "url": "https://github.com/UFund-Me/Qbot"
+      },
+      "url": "https://github.com/UFund-Me/Qbot/blob/HEAD/pyfunds/backtest/xalpha/realtime.py",
+      "title": "pyfunds/backtest/xalpha/realtime.py",
+      "snippet": "UFund-Me/Qbot"
+    },
+    {
+      "path": "pyfunds/backtest/xalpha/universal.py",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnk1Njk1MDkwNDk=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "UFund-Me/Qbot",
+        "url": "https://github.com/UFund-Me/Qbot"
+      },
+      "url": "https://github.com/UFund-Me/Qbot/blob/HEAD/pyfunds/backtest/xalpha/universal.py",
+      "title": "pyfunds/backtest/xalpha/universal.py",
+      "snippet": "UFund-Me/Qbot"
+    },
+    {
+      "path": "xalpha/realtime.py",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxNDMyODQxOTM=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "refraction-ray/xalpha",
+        "url": "https://github.com/refraction-ray/xalpha"
+      },
+      "url": "https://github.com/refraction-ray/xalpha/blob/HEAD/xalpha/realtime.py",
+      "title": "xalpha/realtime.py",
+      "snippet": "refraction-ray/xalpha"
+    },
+    {
+      "path": "src/explorer/fundService.ts",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkyODQzOTc5NzY=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "LeekHub/leek-fund",
+        "url": "https://github.com/LeekHub/leek-fund"
+      },
+      "url": "https://github.com/LeekHub/leek-fund/blob/HEAD/src/explorer/fundService.ts",
+      "title": "src/explorer/fundService.ts",
+      "snippet": "LeekHub/leek-fund"
+    },
+    {
+      "path": "xalpha/universal.py",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxNDMyODQxOTM=",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "refraction-ray/xalpha",
+        "url": "https://github.com/refraction-ray/xalpha"
+      },
+      "url": "https://github.com/refraction-ray/xalpha/blob/HEAD/xalpha/universal.py",
+      "title": "xalpha/universal.py",
+      "snippet": "refraction-ray/xalpha"
+    },
+    {
+      "path": "internal/adapter/fundgz/fundgz.go",
+      "repository": {
+        "id": "MDEwOlJlcG9zaXRvcnkxMzMzNjM5NjUy",
+        "isFork": false,
+        "isPrivate": false,
+        "nameWithOwner": "JimsZack/ChiHeng",
+        "url": "https://github.com/JimsZack/ChiHeng"
+      },
+      "url": "https://github.com/JimsZack/ChiHeng/blob/HEAD/internal/adapter/fundgz/fundgz.go",
+      "title": "internal/adapter/fundgz/fundgz.go",
+      "snippet": "JimsZack/ChiHeng"
+    }
+  ]
+}

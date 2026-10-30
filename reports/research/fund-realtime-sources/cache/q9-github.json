@@ -1,0 +1,61 @@
+{
+  "query": "fundgz issues",
+  "lane": "github",
+  "results": [
+    {
+      "repository": {
+        "name": "cn-funds-mcp",
+        "nameWithOwner": "smallke/cn-funds-mcp"
+      },
+      "state": "open",
+      "title": "不能用了",
+      "updatedAt": "2026-07-24T03:31:12Z",
+      "url": "https://github.com/smallke/cn-funds-mcp/issues/1",
+      "snippet": "不能用了 | open"
+    },
+    {
+      "repository": {
+        "name": "GoFundBot",
+        "nameWithOwner": "Sebastian6848/GoFundBot"
+      },
+      "state": "open",
+      "title": "实时估值的接口不存在",
+      "updatedAt": "2026-07-22T14:28:35Z",
+      "url": "https://github.com/Sebastian6848/GoFundBot/issues/10",
+      "snippet": "实时估值的接口不存在 | open"
+    },
+    {
+      "repository": {
+        "name": "Fund",
+        "nameWithOwner": "lilac-xky/Fund"
+      },
+      "state": "open",
+      "title": "[ISSUE-025] 数据源失效降级与多源探活加固",
+      "updatedAt": "2026-10-23T06:16:34Z",
+      "url": "https://github.com/lilac-xky/Fund/issues/25",
+      "snippet": "[ISSUE-025] 数据源失效降级与多源探活加固 | open"
+    },
+    {
+      "repository": {
+        "name": "stock-and-fund-chrome",
+        "nameWithOwner": "bu6030/stock-and-fund-chrome"
+      },
+      "state": "open",
+      "title": "QDII基金的数据源问题",
+      "updatedAt": "2026-03-18T07:40:37Z",
+      "url": "https://github.com/bu6030/stock-and-fund-chrome/issues/4",
+      "snippet": "QDII基金的数据源问题 | open"
+    },
+    {
+      "repository": {
+        "name": "mns",
+        "nameWithOwner": "bytebeats/mns"
+      },
+      "state": "open",
+      "title": "无法添加基金",
+      "updatedAt": "2024-09-24T09:28:58Z",
+      "url": "https://github.com/bytebeats/mns/issues/125",
+      "snippet": "无法添加基金 | open"
+    }
+  ]
+}

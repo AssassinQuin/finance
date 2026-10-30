@@ -474,14 +474,6 @@ class GoldReserveService:
         )
         return changes
 
-    def get_supported_countries(self) -> dict[str, str]:
-        """Return dict of supported country codes to names.
-
-        Returns:
-            Dict mapping country codes to country names.
-        """
-        return IMFScraper.GOLD_COUNTRY_CODES
-
     def _transform_imf_to_dict(
         self,
         country_name: str,
@@ -538,7 +530,6 @@ class GoldReserveService:
                     "code": row.get("country_code", ""),
                     "amount": float(row.get("gold_tonnes", 0)),
                     "date": date_str,
-                    "source": row.get("source_name", ""),
                     "yoy_change": _to_float(row.get("yoy_change")),
                     "ytd_change": _to_float(row.get("ytd_change")),
                     "monthly_trend": _to_float(row.get("monthly_trend")),

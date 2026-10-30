@@ -64,4 +64,3 @@ class TestCountryChange:
         )
         assert cc.change_1m is not None
         assert cc.change_12m is None
-

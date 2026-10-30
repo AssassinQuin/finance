@@ -1,11 +1,10 @@
 """Unit tests for AssetSearchService.
 
-覆盖（design.md §5.1 + spec §5）：
+覆盖：
 - search: DB 命中 >=3 不触发 suggest
 - search: DB 命中 <3 触发 suggest + upsert_batch + 重查
 - search: suggest 抛异常不向上抛，返回 DB 原结果
 - refresh_master: 单市场失败返回 -1，其他正常
-- sync_fund_mirror: 委托 store.mirror_funds()
 
 store / scraper / suggest_source 全部用 AsyncMock 注入（不依赖真实 DB / akshare / 网络）。
 """
@@ -35,11 +34,10 @@ def _make_asset(
 
 
 def _mock_store() -> MagicMock:
-    """AssetMasterStore mock —— 所有 async 方法返回 AsyncMock。"""
+    """AssetsStore mock —— 所有 async 方法返回 AsyncMock。"""
     store = MagicMock()
     store.search = AsyncMock()
     store.upsert_batch = AsyncMock(return_value=0)
-    store.mirror_funds = AsyncMock(return_value=0)
     return store
 
 
@@ -189,8 +187,6 @@ class TestRefreshMaster:
         assert result["cn_indices"] == 100
         # global_indices scraper 返回空 → 0（不是 -1）
         assert result["global_indices"] == 0
-        # funds_mirror 由 store.mirror_funds() 返回（mock 默认 0）
-        assert result["funds_mirror"] == 0
 
     async def test_refresh_master_market_filter(self):
         """markets=[CN] → 只刷新 CN 股票，不调 HK/US。"""
@@ -211,10 +207,9 @@ class TestRefreshMaster:
         assert "cn_stocks" in result
         assert "hk_stocks" not in result
         assert "us_stocks" not in result
-        # 指数和 funds_mirror 始终全量执行
+        # 指数始终全量执行
         assert "cn_indices" in result
         assert "global_indices" in result
-        assert "funds_mirror" in result
         # HK/US scraper 方法没被调用
         scraper.scrape_hk_stocks.assert_not_called()
         scraper.scrape_us_stocks.assert_not_called()
@@ -245,32 +240,3 @@ class TestRefreshMaster:
         assert result["us_stocks"] == -1
         assert result["cn_indices"] == -1
         assert result["global_indices"] == -1
-        # funds_mirror 不依赖 scraper，仍正常（store mock 默认 0）
-        assert result["funds_mirror"] == 0
-
-
-# ---------------------------------------------------------------------------
-# sync_fund_mirror()
-# ---------------------------------------------------------------------------
-
-
-class TestSyncFundMirror:
-    async def test_sync_fund_mirror_delegates(self):
-        """sync_fund_mirror 完全委托 store.mirror_funds()，返回其结果。"""
-        store = _mock_store()
-        store.mirror_funds.return_value = 42
-
-        svc = AssetSearchService(asset_master_store=store, akshare_scraper=_mock_scraper())
-        result = await svc.sync_fund_mirror()
-
-        store.mirror_funds.assert_called_once_with()
-        assert result == 42
-
-    async def test_sync_fund_mirror_propagates_zero(self):
-        """store.mirror_funds 返回 0（DB 未启用）→ 不被 service 改写。"""
-        store = _mock_store()
-        store.mirror_funds.return_value = 0
-
-        svc = AssetSearchService(asset_master_store=store, akshare_scraper=_mock_scraper())
-        result = await svc.sync_fund_mirror()
-        assert result == 0

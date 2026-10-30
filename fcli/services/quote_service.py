@@ -176,8 +176,8 @@ class QuoteService:
             return quotes
 
         market_groups: dict[Market, list[Asset]] = {}
-        fund_listed: list[Asset] = []   # 场内 ETF/LOF → 股票行情源
-        fund_otc: list[Asset] = []      # 场外基金 → 净值源
+        fund_listed: list[Asset] = []  # 场内 ETF/LOF → 股票行情源
+        fund_otc: list[Asset] = []  # 场外基金 → 净值源
 
         for asset in remaining_assets:
             if asset.type == AssetType.FUND:

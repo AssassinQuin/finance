@@ -1,0 +1,42 @@
+{
+  "query": "fundgz alternative fund realtime estimate API 2026",
+  "lane": "glb",
+  "results": [
+    {
+      "title": "挠脚心-搜索-专找直播-虎牙直播",
+      "url": "https://www.huya.com/search?hsk=%E6%8C%A0%E8%84%9A%E5%BF%83",
+      "description": "直播搜索页，与查询无关（bing 查询误解析）",
+      "engine": "bing",
+      "snippet": "直播搜索页，与查询无关（bing 查询误解析）"
+    },
+    {
+      "title": "挠痒痒陆地吧-百度贴吧",
+      "url": "https://tieba.baidu.com/f?kw=%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%C2%BD%EF%BF%BD%EF%BF%BD",
+      "description": "贴吧页面，与查询无关（bing 查询误解析）",
+      "engine": "bing",
+      "snippet": "贴吧页面，与查询无关（bing 查询误解析）"
+    },
+    {
+      "title": "longluntan - TK好友聚点论坛",
+      "url": "https://tkhaoyoujudian.longluntan.com/",
+      "description": "论坛页，与查询无关（bing 查询误解析）",
+      "engine": "bing",
+      "snippet": "论坛页，与查询无关（bing 查询误解析）"
+    },
+    {
+      "title": "12 Must-Have Financial Market APIs for Real-Time Insights in 2026",
+      "url": "https://hackernoon.com/12-must-have-financial-market-apis-for-real-time-insights-in-2026",
+      "description": "2026 金融行情 API 盘点：real-time stock, forex, market data APIs",
+      "engine": "duckduckgo",
+      "published": "2026 (估)",
+      "snippet": "2026 金融行情 API 盘点：real-time stock, forex, market data APIs"
+    },
+    {
+      "title": "GitHub - hzm0321/real-time-fund: 基金实时估值查看",
+      "url": "https://github.com/hzm0321/real-time-fund",
+      "description": "基金实时估值查看工具（GitHub 开源项目）",
+      "engine": "duckduckgo",
+      "snippet": "基金实时估值查看工具（GitHub 开源项目）"
+    }
+  ]
+}

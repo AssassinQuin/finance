@@ -14,18 +14,17 @@ FCLI is a command-line financial data tool built with Python, async/await patter
 
 Simple flat tables — no JOINs, no dimension tables, no star schema.
 
-**Data Tables:**
+**Data Tables (V5, 2026-10-30 重建):**
 
 | Table                  | Description                                                               |
 | ---------------------- | ------------------------------------------------------------------------- |
-| `gold_reserves`      | Central bank gold reserves (country_code, gold_tonnes, report_date)       |
-| `gpr_history`        | Geopolitical risk index (country_code, report_date, gpr_index)            |
-| `fx_rates`           | Foreign exchange rates (base_currency, quote_currency, rate, fetched_at)  |
-| `gold_supply_demand` | Gold supply/demand quarterly data (year, quarter, all metrics)            |
-| `funds`              | Fund metadata (fund_code, fund_name, fund_type, extra JSONB)              |
-| `etf_premium_history` | ETF daily close/NAV premium-discount records (etf_code, trade_date, rate) |
+| `assets`              | 资产主数据 (code, market, asset_type 三元 PK + name, extra JSONB, source)；吸收原 funds + asset_master，基金细分在 extra.fund_type |
+| `gold_reserves`       | Central bank gold reserves (country_code, report_date PK, gold_tonnes)；country_name 由 GOLD_COUNTRY_CODES 映射不落库 |
+| `gold_supply_demand`  | Gold supply/demand quarterly data (year, quarter PK, 12 metrics)；派生列不落库 |
+| `etf_premium_history` | ETF daily close/NAV premium-discount records (etf_code, trade_date PK, rate) |
 
-User watchlist 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。
+User watchlist 走 JSON 文件 (`~/.fcli/watchlist.json`)，无 DB 表。汇率不落库（FileCache）。
+⚠️ 同库有其他项目（novels/chapters 等 11 张表）：任何 DROP 必须显式列名，禁止 DROP SCHEMA。
 
 ### SQL Queries
 
@@ -81,7 +80,6 @@ python run.py --help
 python run.py watchlist -h
 python run.py market -h
 python run.py gold -h
-python run.py gpr -h
 python run.py fx -h
 ```
 
@@ -117,31 +115,6 @@ python run.py gold history CHN -m 60
 **Available Gold Reserves Sources:**
 - `WGCScraper` - World Gold Council (primary)
 - `RIAScraper` - Russian Central Bank (RIA Novosti)
-
-### GPR Commands
-
-```bash
-# Default = index (只显示分析报告，不画图)
-python run.py gpr                  # 全球 GPR
-python run.py gpr CHN              # 位置参数（替代 -c CHN）
-python run.py gpr -t GPRT
-python run.py gpr -u -f            # 全量更新
-
-# History trend chart
-python run.py gpr history -m 60
-
-# Multi-country compare (空格分隔，不再逗号)
-python run.py gpr compare CHN USA RUS
-```
-
-**GPR Service** provides multi-country comparison and risk analysis:
-
-```python
-from fcli.core.container import container
-
-analysis = await container.gpr_service.get_gpr_analysis(country_code="WLD")
-comparison = await container.gpr_service.get_multi_country_comparison(["WLD", "CHN", "RUS"])
-```
 
 ### FX Commands
 
@@ -231,11 +204,9 @@ All Store classes follow the same pattern:
 
 **Available Stores:**
 
+- `AssetsStore` - Flat table `assets`（资产主数据 + 模糊搜索 + 基金读取，吸收原 FundStore/AssetMasterStore）
 - `GoldReserveStore` - Flat table `gold_reserves`
-- `GPRHistoryStore` - Flat table `gpr_history`
-- `ExchangeRateStore` - Flat table `fx_rates`
 - `GoldSupplyDemandStore` - Flat table `gold_supply_demand`
-- `FundStore` - Flat table `funds`
 - `ETFPremiumStore` - Flat table `etf_premium_history`
 
 ## DI Container
@@ -269,7 +240,6 @@ async with container.session():
 - Created flat tables: gold_reserves, gpr_history, quotes, fx_rates, gold_supply_demand
 - Data migrated via INSERT...SELECT from V2 star schema
 - All Stores rewritten: no JOINs, no get_or_create, batch writes via execute_many()
-- Migration script: `fcli/scripts/archive/migrate_v3.py` (已归档)
 
 ### V3 → V4 Migration
 
@@ -291,9 +261,26 @@ async with container.session():
 - `BaseStore` 新增 `is_enabled` property；`_fetch_*` / `_execute*` 在 DB 不可用时记录 warning（R12 显性化）
 - `DataSourceABC.is_available()` 删除（接口 + 5 实现，全仓库零调用）
 - `AkShareScraper` sync 阻塞 → `asyncio.to_thread`；`GPRScraper._download_excel` 改用 `HttpClient.get_binary(timeout=120)`
-- 归档 `scripts/migrate_v3.py` → `scripts/archive/migrate_v3.py`
+- 已删除历史 V3 迁移脚本，避免误运行破坏当前 schema
 - 修复 10 个失败测试（pytest-asyncio session loop scope + SQL `make_interval` + 接口对齐）
 - 新增 `code_mapper` 单测（48 cases）和 `watchlist_service` 基金探针测试（8 cases）
+
+### Current (2026-10-30 精简)
+
+- CLI 收敛为 4 组命令：watchlist / market / gold / fx（`test_main_cli.py` 固化断言）
+- 删除 gpr / fcpi 两条命令链（commands/service/store/scraper/model/presenter/config/conftest/测试）
+- search / data 命令组保持未注册状态但代码保留：`market search` 与 `watchlist add <名称>` 的运行时依赖（asset_search_service → assets + eastmoney suggest），refresh-master 是 assets 唯一全量刷新入口
+- pyproject.toml 补回 `[tool.mypy]` 段头（此前误挂在 setuptools 段下）
+
+### V5 Schema Rebuild (2026-10-30)
+
+- 8 表 → 4 表（migration: `data/migrations/20261030_01_schema_v5_rebuild.sql`，数据全部弃置重建）
+- `funds` + `asset_master` 合并为 `assets`（三元 PK，基金细分进 extra.fund_type，消灭 mirror_funds 镜像同步）；Fund/FundSearchResult 模型删除，仅留 FundType/InvestType 枚举
+- `gold_reserves` 去 country_name/data_source/fetched_at/id（name 由 `models/gold.py GOLD_COUNTRY_CODES` 映射）；`gold_supply_demand` 去 id/data_source/supply_demand_balance/price_avg_usd（write-only 列）
+- 删除死表 `fx_rates`（write-only，读走 FileCache）+ ExchangeRateStore；`etf_premium_history` 去 etf_name 冗余列（展示用抓取时内存数据）
+- 修复隐藏 bug：fund_scraper 的 tracking_index/name_short/is_active 顶层 kwarg 被 pydantic 静默丢弃从未落库 → 改传 extra dict
+- 基金月度刷新判断改 `MAX(updated_at) WHERE asset_type='FUND' AND source='fund-update'`（防 suggest 回写污染）
+- 删除全部旧 migration SQL，migrations/ 只留 V5 一个文件
 
 ### V1 → V2 → V3 → V4 → Current History
 
@@ -301,7 +288,7 @@ async with container.session():
 - V2: Star schema (dim*\* + fact*\*) — over-engineered for a CLI tool
 - V3: Flat tables — simple, no JOINs, same PG benefits
 - V4: Simplified flat tables — dropped unused tables, simplified cache/storage
-- Current: Store 层 DI 化 + watchlist 走 JSON（5 表）+ 异常治理
+- Current: V5 schema 重建（4 表：assets / gold_reserves / gold_supply_demand / etf_premium_history）+ gpr/fcpi 链删除
 
 ## Testing
 
@@ -312,7 +299,6 @@ python run.py -h              # Show help
 python run.py watchlist -h    # Watchlist help
 python run.py market -h       # Market help
 python run.py gold -h         # Gold help
-python run.py gpr -h          # GPR help
 python run.py fx -h           # FX help
 ```
 
@@ -323,10 +309,11 @@ fcli/
 ├── main.py              # CLI entry (Typer)
 ├── commands/            # CLI command handlers
 │   ├── watchlist.py     # Watchlist commands (add/rm/ls/clear)
-│   ├── market.py        # Market commands (search/detail/update)
-│   ├── gold.py          # Gold commands (reserves/supply)
-│   ├── gpr.py           # GPR commands (index/history)
-│   └── fx.py            # FX commands (rate)
+│   ├── market.py        # Market commands (search/detail/update/premium)
+│   ├── gold.py          # Gold commands (reserves/supply/history)
+│   ├── fx.py            # FX commands (rate/list)
+│   ├── search.py        # 统一资产搜索（未注册顶层命令；market search 复用其 _search）
+│   └── data.py          # 数据维护（未注册顶层命令；refresh-master 是 asset_master 刷新入口）
 ├── core/
 │   ├── cache.py         # FileCache (file-based cache)
 │   ├── cache_strategy.py # AssetType-based cache strategy
@@ -338,57 +325,59 @@ fcli/
 │   ├── storage.py       # FileStorage (JSON local)
 │   ├── interfaces/      # Interface definitions (Protocol + ABC)
 │   │   ├── cache.py     # CacheABC
-│   │   ├── database.py  # DatabaseABC
-│   │   ├── http.py      # HttpClientABC
 │   │   ├── source.py    # QuoteSourceABC
 │   │   └── storage.py   # StorageABC
 │   ├── models/          # Pydantic v2 models
 │   │   ├── asset.py     # Asset, AssetType, Market
-│   │   ├── base.py      # ScraperResult[T]
-│   │   ├── fund.py      # Fund, FundType
-│   │   ├── gold.py      # GoldReserve
-│   │   ├── gold_supply_demand.py
-│   │   └── gpr.py       # GprRecord
+│   │   ├── asset_master.py # AssetMaster（assets 表模型）
+│   │   ├── base.py      # AssetType, Market, ScraperResult[T]
+│   │   ├── etf_premium.py  # ETFPremiumHistory
+│   │   ├── fund.py      # FundType, InvestType 枚举（基金细分存 AssetMaster.extra）
+│   │   ├── gold.py      # GoldReserve + GOLD_COUNTRY_CODES 映射
+│   │   └── gold_supply_demand.py
 │   └── stores/          # Data access layer (flat tables)
 │       ├── base.py            # BaseStore[T] 基类（封装 _fetch/_execute + is_enabled）
+│       ├── asset.py           # AssetsStore（assets 主数据 + 搜索 + 基金读取）
+│       ├── etf_premium.py     # ETFPremiumStore（etf_premium_history）
 │       ├── gold.py            # GoldReserveStore
-│       ├── gpr.py             # GPRHistoryStore
-│       ├── exchange_rate.py   # ExchangeRateStore
-│       ├── gold_supply_demand.py # GoldSupplyDemandStore
-│       └── fund.py            # FundStore
+│       └── gold_supply_demand.py # GoldSupplyDemandStore
 ├── services/
+│   ├── asset_search_service.py # 资产搜索（asset_master + eastmoney suggest）
+│   ├── etf_premium_service.py  # ETF 折溢价
 │   ├── quote_service.py       # Quote service
 │   ├── gold_reserve_service.py
 │   ├── gold_supply_demand_service.py
 │   ├── forex_service.py       # Forex service
-│   ├── gpr_service.py         # GPR service
 │   ├── fund_service.py        # Fund service
 │   ├── watchlist_service.py   # Watchlist service (batch ops)
-│   ├── scrapers/        # Data scrapers
+│   └── scrapers/        # Data scrapers
 │       ├── base.py            # BaseScraper[T], ScraperResult[T]
 │       ├── akshare_scraper.py # A-stock (Akshare)
+│       ├── eastmoney_suggest_source.py # 东财搜索建议（asset search 用）
+│       ├── etf_premium_scraper.py # ETF 折溢价抓取
 │       ├── fund_scraper.py    # Fund data (Akshare)
-│       ├── fund_quote_source.py # Fund quote source
+│       ├── fund_nav_quote_source.py # Fund NAV quote source
 │       ├── sina_quote_source.py # Sina quote source
 │       ├── eastmoney_quote_source.py # Eastmoney quote source
-│       ├── gpr_scraper.py     # GPR data
 │       ├── imf_scraper.py     # IMF data
 │       ├── wgc_scraper.py     # WGC gold reserves
 │       ├── ria_scraper.py     # RIA (Russian Central Bank) gold reserves
 │       ├── exchangerate_source.py # ExchangeRate API forex source
-│       ├── frankfurter_source.py # Frankfurter API forex source
-│       └── safe_scraper.py    # Safe scraper wrapper
+│       └── frankfurter_source.py # Frankfurter API forex source
 ├── infra/
 │   └── http_client.py   # HTTP client wrapper (aiohttp)
-├── utils/
-│   ├── presenter.py     # Terminal output (Rich)
-│   ├── logger.py        # Logging
-│   └── time_util.py     # Time utilities
-└── scripts/
-    ├── archive/
-    │   └── migrate_v3.py    # V3 迁移脚本（归档，V2→V3 flatten）
-    ├── import_wgc_data.py
-    └── save_gold_reserves.py
+└── utils/
+    ├── base_presenter.py  # Presenter 基类
+    ├── asset_presenter.py # 资产搜索结果渲染
+    ├── fund_presenter.py  # Fund/Forex rendering
+    ├── gold_presenter.py  # Gold rendering
+    ├── quote_presenter.py # Quote rendering
+    ├── presenter.py     # ConsolePresenter 组合 (Rich)
+    ├── calc.py          # 计算工具
+    ├── command.py       # 命令共享工具
+    ├── currency.py      # 货币工具
+    ├── logger.py        # Logging
+    └── time_util.py     # Time utilities
 ```
 
 ## Common Tasks

@@ -27,8 +27,13 @@ def _silence_quote_logger():
 
 def _quote(code: str, price: float, data_type: str | None = None) -> Quote:
     return Quote(
-        code=code, name=code, price=price, change_percent=0.0,
-        update_time=datetime(2026, 7, 21), market=Market.CN, type=AssetType.FUND,
+        code=code,
+        name=code,
+        price=price,
+        change_percent=0.0,
+        update_time=datetime(2026, 7, 21),
+        market=Market.CN,
+        type=AssetType.FUND,
         extra={"data_type": data_type} if data_type else {},
     )
 
@@ -62,9 +67,12 @@ def _make_service(stock_single=None, fund_single=None, stock_all=None, fund_all=
     fund_source.fetch_all = AsyncMock(side_effect=fund_all or (lambda assets: []))
 
     svc = QuoteService(
-        cache=cache, config=config, http_client=MagicMock(),
+        cache=cache,
+        config=config,
+        http_client=MagicMock(),
         cache_strategy=cache_strategy,
-        sources=[stock_source], fund_source=fund_source,
+        sources=[stock_source],
+        fund_source=fund_source,
     )
     return svc, stock_source, fund_source
 

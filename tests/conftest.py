@@ -32,18 +32,3 @@ def sample_gold_data():
         report_date=date(2026, 1, 1),
         data_source="IMF",
     )
-
-
-@pytest.fixture
-def sample_gpr_data():
-    """Sample GPR data for testing."""
-    from datetime import date
-
-    from fcli.core.models import GPRHistory
-
-    return GPRHistory(
-        country_code="WLD",
-        report_date=date(2026, 1, 1),
-        gpr_index=0.05,
-        data_source="Caldara-Iacoviello",
-    )

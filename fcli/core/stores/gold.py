@@ -1,32 +1,31 @@
-"""Gold reserves store - PostgreSQL flat table implementation."""
+"""Gold reserves store - PostgreSQL flat table implementation (V5).
+
+country_name 不落库：由 GOLD_COUNTRY_CODES（models/gold.py）在读取时映射，
+未命中回退显示 code 本身。
+"""
 
 from datetime import date
 
 from dateutil.relativedelta import relativedelta
 
-from ...utils.time_util import MONTH_FORMAT, utcnow
+from ...utils.time_util import MONTH_FORMAT
 from ..database import Database
-from ..models.base import SOURCE_IMF
-from ..models.gold import GoldReserve
+from ..models.gold import GOLD_COUNTRY_CODES, GoldReserve
 from .base import BaseStore
 
 _INSERT_SQL = """
-INSERT INTO gold_reserves (country_code, country_name, gold_tonnes, report_date, data_source, fetched_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO gold_reserves (country_code, gold_tonnes, report_date)
+VALUES ($1, $2, $3)
 ON CONFLICT (country_code, report_date) DO UPDATE SET
-    gold_tonnes = EXCLUDED.gold_tonnes,
-    fetched_at = EXCLUDED.fetched_at
+    gold_tonnes = EXCLUDED.gold_tonnes
 """
 
 
 def _args_from(d: GoldReserve) -> tuple:
     return (
         d.country_code,
-        d.country_name,
         d.amount_tonnes,
         d.report_date or date.today(),
-        d.data_source or SOURCE_IMF,
-        utcnow(),
     )
 
 
@@ -35,13 +34,12 @@ class GoldReserveStore(BaseStore[GoldReserve]):
 
     def _row_to_model(self, row) -> GoldReserve:
         d = dict(row)
+        code = d["country_code"]
         return GoldReserve(
-            country_code=d["country_code"],
-            country_name=d["country_name"],
+            country_code=code,
+            country_name=GOLD_COUNTRY_CODES.get(code, code),
             amount_tonnes=float(d["gold_tonnes"]) if d["gold_tonnes"] else 0.0,
             report_date=d.get("data_date") or d.get("report_date"),
-            fetch_time=d.get("fetched_at"),
-            data_source=d.get("data_source", ""),
         )
 
     async def save(self, data: GoldReserve) -> bool:
@@ -68,8 +66,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
         if country_code:
             return await self._fetch_one(
                 """
-                SELECT id, country_code, country_name, gold_tonnes,
-                       report_date as data_date, fetched_at, data_source
+                SELECT country_code, gold_tonnes,
+                       report_date as data_date
                 FROM gold_reserves
                 WHERE country_code = $1
                 ORDER BY report_date DESC
@@ -79,8 +77,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             )
         return await self._fetch_one(
             """
-            SELECT id, country_code, country_name, gold_tonnes,
-                   report_date as data_date, fetched_at, data_source
+            SELECT country_code, gold_tonnes,
+                   report_date as data_date
             FROM gold_reserves
             ORDER BY report_date DESC
             LIMIT 1
@@ -91,8 +89,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
         if country_code:
             return await self._fetch_one(
                 """
-                SELECT id, country_code, country_name, gold_tonnes,
-                       report_date as data_date, fetched_at, data_source
+                SELECT country_code, gold_tonnes,
+                       report_date as data_date
                 FROM gold_reserves
                 WHERE country_code = $1 AND report_date = $2
                 """,
@@ -101,8 +99,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             )
         return await self._fetch_one(
             """
-            SELECT id, country_code, country_name, gold_tonnes,
-                   report_date as data_date, fetched_at, data_source
+            SELECT country_code, gold_tonnes,
+                   report_date as data_date
             FROM gold_reserves
             WHERE report_date = $1
             ORDER BY gold_tonnes DESC
@@ -114,8 +112,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
     async def get_all_by_date(self, data_date: date) -> list[GoldReserve]:
         return await self._fetch_all(
             """
-            SELECT id, country_code, country_name, gold_tonnes,
-                   report_date as data_date, fetched_at, data_source
+            SELECT country_code, gold_tonnes,
+                   report_date as data_date
             FROM gold_reserves
             WHERE report_date = $1
             ORDER BY gold_tonnes DESC
@@ -143,8 +141,7 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             """
             WITH latest AS (
                 SELECT DISTINCT ON (country_code)
-                    country_code, country_name,
-                    gold_tonnes, report_date, data_source
+                    country_code, gold_tonnes, report_date
                 FROM gold_reserves
                 WHERE report_date >= $1
                 ORDER BY country_code, report_date DESC
@@ -173,8 +170,8 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             ),
             trend AS (
                 SELECT
-                    yd.country_code, yd.country_name,
-                    yd.gold_tonnes, yd.report_date, yd.data_source,
+                    yd.country_code,
+                    yd.gold_tonnes, yd.report_date,
                     yd.yoy_change, yd.ytd_change,
                     REGR_SLOPE(f.gold_tonnes, EXTRACT(epoch FROM f.report_date) / 2592000.0) as monthly_trend,
                     REGR_R2(f.gold_tonnes, EXTRACT(epoch FROM f.report_date) / 2592000.0) as trend_r2,
@@ -183,13 +180,13 @@ class GoldReserveStore(BaseStore[GoldReserve]):
                 JOIN gold_reserves f ON f.country_code = yd.country_code
                     AND f.report_date >= yd.report_date - INTERVAL '3 years'
                     AND f.report_date <= yd.report_date
-                GROUP BY yd.country_code, yd.country_name,
-                         yd.gold_tonnes, yd.report_date, yd.data_source,
+                GROUP BY yd.country_code,
+                         yd.gold_tonnes, yd.report_date,
                          yd.yoy_change, yd.ytd_change
             )
             SELECT
-                country_code, country_name, gold_tonnes, report_date,
-                data_source, yoy_change, ytd_change,
+                country_code, gold_tonnes, report_date,
+                yoy_change, ytd_change,
                 monthly_trend, trend_r2, data_points
             FROM trend
             WHERE report_date >= $2
@@ -199,13 +196,20 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             min_report_date,
         )
 
-        return [dict(row) for row in rows]
+        # country_name 由应用层映射补回（消费方字典结构不变）
+        result = []
+        for row in rows:
+            d = dict(row)
+            code = d["country_code"]
+            d["country_name"] = GOLD_COUNTRY_CODES.get(code, code)
+            result.append(d)
+        return result
 
     async def get_country_history(self, country_code: str, days: int = 365) -> list[GoldReserve]:
         return await self._fetch_all(
             """
-            SELECT id, country_code, country_name, gold_tonnes,
-                   report_date as data_date, fetched_at, data_source
+            SELECT country_code, gold_tonnes,
+                   report_date as data_date
             FROM gold_reserves
             WHERE country_code = $2
               AND report_date >= CURRENT_DATE - make_interval(days => $1)
@@ -215,9 +219,7 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             country_code,
         )
 
-    async def get_top_countries_history(
-        self, top_n: int | None = 5, months: int = 36
-    ) -> dict[str, list[dict]]:
+    async def get_top_countries_history(self, top_n: int | None = 5, months: int = 36) -> dict[str, list[dict]]:
         """获取 Top N（或全部）国家的月度储备时序。
 
         Args:
@@ -233,7 +235,7 @@ class GoldReserveStore(BaseStore[GoldReserve]):
         latest = await Database.fetch_all(
             """
             SELECT DISTINCT ON (country_code)
-                country_code, country_name, gold_tonnes
+                country_code, gold_tonnes
             FROM gold_reserves
             ORDER BY country_code, report_date DESC
             """
@@ -245,7 +247,6 @@ class GoldReserveStore(BaseStore[GoldReserve]):
             return {}
 
         country_codes = [row["country_code"] for row in top_countries]
-        code_to_name = {row["country_code"]: row["country_name"] for row in top_countries}
 
         result: dict[str, list[dict]] = {code: [] for code in country_codes}
 
@@ -270,7 +271,7 @@ class GoldReserveStore(BaseStore[GoldReserve]):
                 {
                     "date": row["report_date"].strftime(MONTH_FORMAT) if row["report_date"] else "",
                     "amount": float(row["gold_tonnes"]) if row["gold_tonnes"] else 0.0,
-                    "country_name": code_to_name.get(code, ""),
+                    "country_name": GOLD_COUNTRY_CODES.get(code, code),
                 }
             )
 

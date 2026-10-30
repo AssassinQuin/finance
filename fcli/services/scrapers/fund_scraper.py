@@ -1,109 +1,26 @@
-"""Fund scraper using AKShare."""
+"""Fund scraper using AKShare (V5: 输出 AssetMaster，写入 assets 表 FUND 行)."""
 
 import asyncio
-from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 from typing import Any
 
-from ...core.models import Fund, FundType, InvestType
+from ...core.models import AssetMaster, AssetType, FundType, InvestType, Market
 from ...utils.logger import get_logger
-from ...utils.time_util import DATE_FORMAT
 from .base import BaseScraper, ScraperResult
 
 logger = get_logger("fcli.scraper.fund")
 
-US_INDEX_FUND_SPECS = [
-    {
-        "code": ".INX",
-        "name": "S&P 500 Index",
-        "name_short": "标普500",
-        "fund_type": FundType.INDEX,
-        "market": "US",
-        "is_active": True,
-    },
-    {
-        "code": ".DJI",
-        "name": "Dow Jones Industrial Average",
-        "name_short": "道琼斯工业平均指数",
-        "fund_type": FundType.INDEX,
-        "market": "US",
-        "is_active": True,
-    },
-    {
-        "code": ".IXIC",
-        "name": "Nasdaq Composite Index",
-        "name_short": "纳斯达克综合指数",
-        "fund_type": FundType.INDEX,
-        "market": "US",
-        "is_active": True,
-    },
-    {
-        "code": ".NDX",
-        "name": "Nasdaq 100 Index",
-        "name_short": "纳斯达克100指数",
-        "fund_type": FundType.INDEX,
-        "market": "US",
-        "is_active": True,
-    },
-    {
-        "code": "QQQ",
-        "name": "Invesco QQQ Trust",
-        "name_short": "纳斯达克100 ETF",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0020,
-        "is_active": True,
-    },
-    {
-        "code": "QQQM",
-        "name": "Invesco NASDAQ 100 ETF",
-        "name_short": "纳斯达克100 ETF (迷你)",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0015,
-        "is_active": True,
-    },
-    {
-        "code": "SPY",
-        "name": "SPDR S&P 500 ETF Trust",
-        "name_short": "标普500 ETF",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0009,
-        "is_active": True,
-    },
-    {
-        "code": "IVV",
-        "name": "iShares Core S&P 500 ETF",
-        "name_short": "标普500 ETF (iShares)",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0003,
-        "is_active": True,
-    },
-    {
-        "code": "VOO",
-        "name": "Vanguard S&P 500 ETF",
-        "name_short": "标普500 ETF (Vanguard)",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0003,
-        "is_active": True,
-    },
-    {
-        "code": "DIA",
-        "name": "SPDR Dow Jones Industrial Average ETF Trust",
-        "name_short": "道琼斯ETF",
-        "fund_type": FundType.ETF,
-        "market": "US",
-        "management_fee": 0.0016,
-        "is_active": True,
-    },
-]
+# fund-update 来源标记：assets 表 FUND 行月度刷新判断只认这个 source
+FUND_SOURCE = "fund-update"
 
 
-class FundScraper(BaseScraper[Fund]):
-    """Scraper for fund data using AKShare."""
+class FundScraper(BaseScraper[AssetMaster]):
+    """Scraper for fund data using AKShare.
+
+    基金细分（INDEX/ETF/FUND）与专有字段放 extra：
+    extra = {"fund_type", "invest_type", "management_fee", "custody_fee",
+             "fund_company", "tracking_index", "name_short"}
+    """
 
     def __init__(self):
         super().__init__()
@@ -115,12 +32,12 @@ class FundScraper(BaseScraper[Fund]):
     async def fetch(self) -> Any:
         return await self.scrape_funds(None)
 
-    def parse(self, raw_data: Any) -> list[Fund]:
+    def parse(self, raw_data: Any) -> list[AssetMaster]:
         if isinstance(raw_data, ScraperResult) and raw_data.success:
             return raw_data.data
         return []
 
-    async def scrape_funds(self, fund_type: FundType | None = None) -> ScraperResult[Fund]:
+    async def scrape_funds(self, fund_type: FundType | None = None) -> ScraperResult[AssetMaster]:
         """Scrape funds by type."""
         try:
             if fund_type == FundType.INDEX:
@@ -130,7 +47,7 @@ class FundScraper(BaseScraper[Fund]):
             elif fund_type == FundType.FUND:
                 return await self._scrape_off_exchange_funds()
             else:
-                all_funds: list[Fund] = []
+                all_funds: list[AssetMaster] = []
 
                 result = await self._scrape_index_funds()
                 if result.success and result.data:
@@ -149,7 +66,7 @@ class FundScraper(BaseScraper[Fund]):
             logger.error(f"Failed to scrape funds: {e}")
             return ScraperResult(success=False, source="AKShare", error_message=str(e))
 
-    async def _scrape_index_funds(self) -> ScraperResult[Fund]:
+    async def _scrape_index_funds(self) -> ScraperResult[AssetMaster]:
         """Scrape index funds from AKShare."""
         try:
             import akshare as ak
@@ -159,17 +76,27 @@ class FundScraper(BaseScraper[Fund]):
             funds = []
             for _, row in df.iterrows():
                 try:
-                    fund = Fund(
-                        code=str(row.get("基金代码", "")),
-                        name=str(row.get("基金名称", "")),
-                        fund_type=FundType.INDEX,
-                        market="CN",
-                        invest_type=self._parse_invest_type(row.get("跟踪方式")),
-                        tracking_index=str(row.get("跟踪标的", "")) or None,
-                        management_fee=self._parse_fee(row.get("手续费")),
-                        is_active=True,
+                    extra: dict[str, Any] = {"fund_type": FundType.INDEX.value}
+                    invest_type = self._parse_invest_type(row.get("跟踪方式"))
+                    if invest_type:
+                        extra["invest_type"] = invest_type.value
+                    tracking_index = str(row.get("跟踪标的", "")) or None
+                    if tracking_index:
+                        extra["tracking_index"] = tracking_index
+                    fee = self._parse_fee(row.get("手续费"))
+                    if fee is not None:
+                        extra["management_fee"] = fee
+
+                    funds.append(
+                        AssetMaster(
+                            code=str(row.get("基金代码", "")),
+                            name=str(row.get("基金名称", "")),
+                            asset_type=AssetType.FUND,
+                            market=Market.CN,
+                            extra=extra,
+                            source=FUND_SOURCE,
+                        )
                     )
-                    funds.append(fund)
                 except Exception as e:
                     logger.warning(f"Failed to parse index fund row: {e}")
                     continue
@@ -179,7 +106,7 @@ class FundScraper(BaseScraper[Fund]):
             logger.error(f"Failed to scrape index funds: {e}")
             return ScraperResult(success=False, source="AKShare-Index", error_message=str(e))
 
-    async def _scrape_etf_funds(self) -> ScraperResult[Fund]:
+    async def _scrape_etf_funds(self) -> ScraperResult[AssetMaster]:
         """Scrape ETF funds from AKShare."""
         try:
             import akshare as ak
@@ -189,14 +116,16 @@ class FundScraper(BaseScraper[Fund]):
             funds = []
             for _, row in df.iterrows():
                 try:
-                    fund = Fund(
-                        code=str(row.get("代码", "")),
-                        name=str(row.get("名称", "")),
-                        fund_type=FundType.ETF,
-                        market="CN",
-                        is_active=True,
+                    funds.append(
+                        AssetMaster(
+                            code=str(row.get("代码", "")),
+                            name=str(row.get("名称", "")),
+                            asset_type=AssetType.FUND,
+                            market=Market.CN,
+                            extra={"fund_type": FundType.ETF.value},
+                            source=FUND_SOURCE,
+                        )
                     )
-                    funds.append(fund)
                 except Exception as e:
                     logger.warning(f"Failed to parse ETF row: {e}")
                     continue
@@ -206,7 +135,7 @@ class FundScraper(BaseScraper[Fund]):
             logger.error(f"Failed to scrape ETF funds: {e}")
             return ScraperResult(success=False, source="AKShare-ETF", error_message=str(e))
 
-    async def _scrape_off_exchange_funds(self) -> ScraperResult[Fund]:
+    async def _scrape_off_exchange_funds(self) -> ScraperResult[AssetMaster]:
         """Scrape off-exchange funds from AKShare."""
         try:
             import akshare as ak
@@ -216,14 +145,16 @@ class FundScraper(BaseScraper[Fund]):
             funds = []
             for _, row in df.iterrows():
                 try:
-                    fund = Fund(
-                        code=str(row.get("基金代码", "")),
-                        name=str(row.get("基金简称", "")),
-                        fund_type=FundType.FUND,
-                        market="CN",
-                        is_active=True,
+                    funds.append(
+                        AssetMaster(
+                            code=str(row.get("基金代码", "")),
+                            name=str(row.get("基金简称", "")),
+                            asset_type=AssetType.FUND,
+                            market=Market.CN,
+                            extra={"fund_type": FundType.FUND.value},
+                            source=FUND_SOURCE,
+                        )
                     )
-                    funds.append(fund)
                 except Exception as e:
                     logger.warning(f"Failed to parse fund row: {e}")
                     continue
@@ -232,29 +163,6 @@ class FundScraper(BaseScraper[Fund]):
         except Exception as e:
             logger.error(f"Failed to scrape off-exchange funds: {e}")
             return ScraperResult(success=False, source="AKShare-OffExchange", error_message=str(e))
-
-    async def scrape_fund_detail(self, code: str) -> dict[str, Any] | None:
-        """Scrape fund detail from AKShare."""
-        try:
-            import akshare as ak
-
-            info = await asyncio.to_thread(ak.fund_individual_basic_info_xq, symbol=code)
-
-            if info is None or not isinstance(info, dict):
-                return None
-
-            return {
-                "scale": self._parse_scale(info.get("基金规模")),
-                "fund_company": info.get("基金公司"),
-                "inception_date": self._parse_date(info.get("成立时间")),
-            }
-        except Exception as e:
-            logger.warning(f"Failed to scrape fund detail for {code}: {e}")
-            return None
-
-    async def scrape_us_indices(self) -> list[Fund]:
-        """Scrape US market indices and popular ETFs."""
-        return [Fund(**spec) for spec in US_INDEX_FUND_SPECS]
 
     def _parse_invest_type(self, value: Any) -> InvestType | None:
         """Parse invest type from string."""
@@ -270,35 +178,15 @@ class FundScraper(BaseScraper[Fund]):
             return InvestType.ACTIVE
         return None
 
-    def _parse_fee(self, value: Any) -> Decimal | None:
-        """Parse fee percentage from string."""
+    def _parse_fee(self, value: Any) -> float | None:
+        """Parse fee percentage from string（存 extra JSONB，用 float）."""
         if not value:
             return None
+
+        from decimal import Decimal
 
         try:
             value_str = str(value).replace("%", "").strip()
-            return Decimal(value_str)
+            return float(Decimal(value_str))
         except (ValueError, InvalidOperation):
-            return None
-
-    def _parse_scale(self, value: Any) -> Decimal | None:
-        """Parse fund scale from string."""
-        if not value:
-            return None
-
-        try:
-            value_str = str(value).replace("亿元", "").strip()
-            return Decimal(value_str)
-        except (ValueError, InvalidOperation):
-            return None
-
-    def _parse_date(self, value: Any) -> date | None:
-        """Parse date from string."""
-        if not value:
-            return None
-
-        try:
-            value_str = str(value).strip()
-            return datetime.strptime(value_str, DATE_FORMAT).date()
-        except (ValueError, TypeError):
             return None

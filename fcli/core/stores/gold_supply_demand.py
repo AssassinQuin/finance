@@ -1,4 +1,4 @@
-"""Gold supply/demand store for quarterly data using flat table."""
+"""Gold supply/demand store for quarterly data using flat table (V5)."""
 
 from ..models.gold_supply_demand import GoldSupplyDemand
 from .base import BaseStore
@@ -12,7 +12,6 @@ class GoldSupplyDemandStore(BaseStore[GoldSupplyDemand]):
         year = d.get("year", 0)
         quarter = d.get("quarter", 0)
         return GoldSupplyDemand(
-            id=d.get("id"),
             year=year,
             quarter=quarter,
             period=f"{year} Q{quarter}",
@@ -28,9 +27,6 @@ class GoldSupplyDemandStore(BaseStore[GoldSupplyDemand]):
             otc_investment=float(d["otc_investment"]) if d.get("otc_investment") else None,
             central_banks=float(d["central_banks"]) if d.get("central_banks") else None,
             total_demand=float(d["total_demand"]) if d.get("total_demand") else None,
-            supply_demand_balance=float(d["supply_demand_balance"]) if d.get("supply_demand_balance") else None,
-            price_avg_usd=float(d["price_avg_usd"]) if d.get("price_avg_usd") else None,
-            data_source=d.get("data_source") or "WGC",
         )
 
     async def save_quarterly(self, data: GoldSupplyDemand) -> bool:
@@ -40,16 +36,12 @@ class GoldSupplyDemandStore(BaseStore[GoldSupplyDemand]):
                 year, quarter,
                 mine_production, recycling, net_hedging, total_supply,
                 jewelry, technology, total_investment, bars_coins, etfs,
-                otc_investment, central_banks, total_demand,
-                supply_demand_balance, price_avg_usd,
-                data_source
+                otc_investment, central_banks, total_demand
             ) VALUES (
                 $1, $2,
                 $3, $4, $5, $6,
                 $7, $8, $9, $10, $11,
-                $12, $13, $14,
-                $15, $16,
-                $17
+                $12, $13, $14
             )
             ON CONFLICT (year, quarter) DO UPDATE SET
                 mine_production = EXCLUDED.mine_production,
@@ -63,10 +55,7 @@ class GoldSupplyDemandStore(BaseStore[GoldSupplyDemand]):
                 etfs = EXCLUDED.etfs,
                 otc_investment = EXCLUDED.otc_investment,
                 central_banks = EXCLUDED.central_banks,
-                total_demand = EXCLUDED.total_demand,
-                supply_demand_balance = EXCLUDED.supply_demand_balance,
-                price_avg_usd = EXCLUDED.price_avg_usd,
-                data_source = EXCLUDED.data_source
+                total_demand = EXCLUDED.total_demand
             """,
             data.year,
             data.quarter,
@@ -82,26 +71,8 @@ class GoldSupplyDemandStore(BaseStore[GoldSupplyDemand]):
             data.otc_investment,
             data.central_banks,
             data.total_demand,
-            data.supply_demand_balance,
-            data.price_avg_usd,
-            data.data_source or "WGC",
             error_msg=f"Failed to save gold supply/demand {data.year}Q{data.quarter}",
         )
 
-    async def get_by_quarter(self, year: int, quarter: int) -> GoldSupplyDemand | None:
-        return await self._fetch_one(
-            "SELECT * FROM gold_supply_demand WHERE year = $1 AND quarter = $2",
-            year,
-            quarter,
-        )
-
     async def get_latest(self) -> GoldSupplyDemand | None:
-        return await self._fetch_one(
-            "SELECT * FROM gold_supply_demand ORDER BY year DESC, quarter DESC LIMIT 1"
-        )
-
-    async def get_history(self, limit: int = 8) -> list[GoldSupplyDemand]:
-        return await self._fetch_all(
-            "SELECT * FROM gold_supply_demand ORDER BY year DESC, quarter DESC LIMIT $1",
-            limit,
-        )
+        return await self._fetch_one("SELECT * FROM gold_supply_demand ORDER BY year DESC, quarter DESC LIMIT 1")
