@@ -89,6 +89,7 @@ class Container:
     @property
     def quote_service(self) -> QuoteService:
         if self._quote_service is None:
+            from ..services.quote_registry import SourceRegistry
             from ..services.quote_service import QuoteService
             from ..services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
             from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
@@ -106,13 +107,16 @@ class Container:
                 http_client=self.http_client,
                 config=self._config,
             )
+            registry = SourceRegistry(
+                sources=[eastmoney_source, sina_source, fund_source],
+                priority=self._config.datasource.quote_priority,
+            )
             self._quote_service = QuoteService(
                 cache=self.cache,
                 config=self._config,
                 http_client=self.http_client,
                 cache_strategy=self.cache_strategy,
-                sources=[sina_source, eastmoney_source],
-                fund_source=fund_source,
+                registry=registry,
             )
         return self._quote_service
 

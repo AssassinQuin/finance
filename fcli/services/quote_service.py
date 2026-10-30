@@ -1,38 +1,36 @@
-"""Quote Service - 行情查询服务
+"""Quote Service - 行情查询编排器（注册表架构）
 
-重构说明:
-- 使用依赖注入模式，通过构造函数传入依赖
-- 移除全局实例导入，提高可测试性
-- 通过 sources 注入数据源，实现策略模式
+重构说明（V5.1 quote-source-registry）:
+- 源的选用交给 SourceRegistry（supports 过滤 + 配置优先序）
+- 单只与批量共用同一候选链逻辑；内容 validate 不过即落下一源
+- fund_source 特殊参数与 GLOBAL 批量内联代码已删除（后者移入 EastmoneyQuoteSource）
 """
 
 import asyncio
 from datetime import datetime
 
 from ..core.cache_strategy import CacheStrategyBase
-from ..core.code_mapper import code_mapper
 from ..core.config import Settings
 from ..core.interfaces.cache import CacheABC
-from ..core.interfaces.source import QuoteSourceABC
-from ..core.models import Asset, AssetType, Market, Quote
+from ..core.models import Asset, DataKind, Quote
 from ..infra.http_client import HttpClient
 from ..utils.logger import LogContext
 from ..utils.logger import quote_logger as logger
-from ..utils.time_util import is_trading_hours, utcnow
+from ..utils.time_util import is_trading_hours
+from .quote_registry import SourceRegistry
+
+_SCHEMA_ALERT_THRESHOLD = 3
 
 
 class QuoteService:
-    """行情查询服务
-
-    通过依赖注入接收 cache, config, http_client 等基础设施，
-    以及数据源列表 sources，实现解耦和策略模式。
+    """行情查询编排器。
 
     Args:
         cache: 缓存实例 (CacheABC)
         config: 配置实例 (Settings)
         http_client: HTTP 客户端实例 (HttpClient)
         cache_strategy: 缓存策略实例 (CacheStrategyBase)
-        sources: 数据源列表 (List[QuoteSourceABC])
+        registry: 行情源注册表 (SourceRegistry)
     """
 
     def __init__(
@@ -41,83 +39,148 @@ class QuoteService:
         config: Settings,
         http_client: HttpClient,
         cache_strategy: CacheStrategyBase,
-        sources: list[QuoteSourceABC] | None = None,
-        fund_source: QuoteSourceABC | None = None,
+        registry: SourceRegistry,
     ):
         self._cache = cache
         self._config = config
         self._http_client = http_client
         self._cache_strategy = cache_strategy
-        self._sources = sources or []
-        self._fund_source = fund_source
+        self._registry = registry
+        # source.name -> 连续 schema 失败数（上游改版观测，spec §4）
+        self._schema_failures: dict[str, int] = {}
+
+    # -----------------------------------------------------------------
+    # 对外入口
+    # -----------------------------------------------------------------
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
-        cache_key = f"quote:{asset.code}"
-        cached = await self._cache.async_get(cache_key)
-
+        cached = await self._cache.async_get(f"quote:{asset.code}")
         if cached:
-            in_trading = is_trading_hours(asset.market)
-            if in_trading:
-                logger.debug(
-                    "Cache hit (trading hours)",
-                    LogContext(operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True),
-                )
+            self._log_cache_hit(asset)
+            return self._from_cache(cached)
+        return await self._fetch_via_chain(asset)
+
+    async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
+        quotes: list[Quote] = []
+        remaining: list[Asset] = []
+
+        for asset in assets:
+            cached = await self._cache.async_get(f"quote:{asset.code}")
+            if cached:
+                self._log_cache_hit(asset)
+                quotes.append(self._from_cache(cached))
             else:
-                logger.debug(
-                    "Cache hit (non-trading hours)",
-                    LogContext(operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True),
-                )
-            return Quote(**cached)
+                remaining.append(asset)
 
-        if asset.type == AssetType.FUND:
-            return await self._fetch_fund_single(asset)
-        return await self._fetch_from_priority_sources(asset)
+        if not remaining:
+            return quotes
 
-    async def _fetch_fund_single(self, asset: Asset) -> Quote | None:
-        """基金行情路由: 场内ETF/LOF走股票源(实时), 股票源无数据时兜底净值源; 场外直接净值源。"""
-        if code_mapper.is_likely_listed(asset.code):
-            quote = await self._fetch_from_priority_sources(asset)
-            if quote and quote.price > 0:
-                return quote
-            # 股票源无数据或 price<=0(如 163806 实为场外债基, 股票接口返回 0) → 兜底净值源
-        return await self._fetch_from_fund_nav(asset)
+        # 按候选链分组：同链资产共享一次逐源批量流程
+        groups: dict[tuple[str, ...], tuple[list, list[Asset]]] = {}
+        for asset in remaining:
+            chain = await self._registry.candidates(asset)
+            key = tuple(s.name for s in chain)
+            if key not in groups:
+                groups[key] = (chain, [])
+            groups[key][1].append(asset)
 
-    async def _fetch_from_priority_sources(self, asset: Asset) -> Quote | None:
-        """按 quote_priority 顺序尝试股票行情源。"""
-        source_map = {s.name: s for s in self._sources}
-        for source_name in self._config.datasource.quote_priority:
+        results = await asyncio.gather(
+            *[self._fetch_group(chain, group_assets) for chain, group_assets in groups.values()],
+            return_exceptions=True,
+        )
+        for r in results:
+            if isinstance(r, list):
+                quotes.extend(r)
+            elif isinstance(r, Exception):
+                logger.warning(f"Batch fetch failed: {r}")
+
+        return quotes
+
+    # -----------------------------------------------------------------
+    # 链式获取
+    # -----------------------------------------------------------------
+
+    async def _fetch_via_chain(self, asset: Asset) -> Quote | None:
+        for source in await self._registry.candidates(asset):
             try:
-                source = source_map.get(source_name)
-                if not source:
-                    continue
                 quote = await source.fetch_single(asset)
-                if quote:
-                    return await self._save_quote(quote, source_name)
             except Exception as e:
-                logger.warning(f"Source {source_name} failed: {e}")
+                logger.warning(f"Source {source.name} failed for {asset.code}: {e}")
                 if not self._config.datasource.fallback_enabled:
                     raise
                 continue
+            if quote is None or not source.validate(quote):
+                self._note_schema_failure(source, asset)
+                continue
+            self._schema_failures.pop(source.name, None)
+            return await self._save_quote(quote, source.name)
         return None
 
-    async def _fetch_from_fund_nav(self, asset: Asset) -> Quote | None:
-        """从基金净值源取日净值(非实时)。"""
-        if not self._fund_source:
-            return None
-        try:
-            quote = await self._fund_source.fetch_single(asset)
-            if quote:
-                return await self._save_quote(quote, "fund_source")
-        except Exception as e:
-            logger.warning(f"Fund nav source failed: {e}")
-            if not self._config.datasource.fallback_enabled:
-                raise
-        return None
+    async def _fetch_group(self, chain: list, assets: list[Asset]) -> list[Quote]:
+        """组内逐源批量：每源取回的资产从 pending 移除，无效/缺失资产落下一源。"""
+        fetched: list[Quote] = []
+        pending = list(assets)
+
+        for source in chain:
+            if not pending:
+                break
+            try:
+                got = await source.fetch_all(pending)
+            except Exception as e:
+                logger.warning(f"Source {source.name} batch failed ({[a.code for a in pending]}): {e}")
+                if not self._config.datasource.fallback_enabled:
+                    raise
+                continue
+
+            valid: list[Quote] = []
+            had_invalid = False
+            for quote in got:
+                if source.validate(quote):
+                    valid.append(quote)
+                else:
+                    had_invalid = True
+            if had_invalid:
+                self._note_schema_failure(source, pending[0])
+
+            if valid:
+                self._schema_failures.pop(source.name, None)
+                fetched.extend(valid)
+                got_codes = {q.code for q in valid}
+                pending = [a for a in pending if a.code not in got_codes]
+
+        for quote in fetched:
+            await self._save_quote(quote, "chain")
+        return fetched
+
+    def _note_schema_failure(self, source, asset) -> None:
+        n = self._schema_failures.get(source.name, 0) + 1
+        self._schema_failures[source.name] = n
+        if n >= _SCHEMA_ALERT_THRESHOLD:
+            logger.error(f"Source {source.name} returned invalid quotes {n}x in a row — upstream changed?")
+        else:
+            logger.warning(f"Source {source.name} invalid quote for {asset.code} (streak {n})")
+
+    # -----------------------------------------------------------------
+    # 缓存
+    # -----------------------------------------------------------------
+
+    def _from_cache(self, data: dict) -> Quote:
+        """旧缓存 extra['data_type'] → data_kind 兼容映射（spec §6）。"""
+        if "data_kind" not in data and data.get("extra", {}).get("data_type") == "daily_nav":
+            data = {**data, "data_kind": DataKind.DAILY_NAV}
+        return Quote(**data)
+
+    def _log_cache_hit(self, asset: Asset) -> None:
+        in_trading = is_trading_hours(asset.market)
+        logger.debug(
+            "Cache hit (trading hours)" if in_trading else "Cache hit (non-trading hours)",
+            LogContext(operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True),
+        )
 
     async def _save_quote(self, quote: Quote, source_name: str) -> Quote:
         ttl = self._cache_strategy.get_ttl(quote.type, quote.market)
-        # 日净值一天只更新一次, 不用盘中短 TTL(避免反复请求净值源)
-        if quote.extra.get("data_type") == "daily_nav" and ttl < 3600:
+        # 日净值一天只更新一次，不用盘中短 TTL（避免反复请求净值源）
+        if quote.data_kind is DataKind.DAILY_NAV and ttl < 3600:
             ttl = 3600
         cache_key = f"quote:{quote.code}"
         await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
@@ -134,7 +197,7 @@ class QuoteService:
         return quote
 
     def _quote_to_dict(self, quote: Quote) -> dict:
-        """将 Quote 对象转换为字典用于缓存"""
+        """将 Quote 对象转换为字典用于缓存。"""
         return {
             "code": quote.code,
             "name": quote.name,
@@ -145,172 +208,9 @@ class QuoteService:
             else quote.update_time,
             "market": quote.market.value if hasattr(quote.market, "value") else quote.market,
             "type": quote.type.value if hasattr(quote.type, "value") else quote.type,
+            "data_kind": quote.data_kind.value if hasattr(quote.data_kind, "value") else quote.data_kind,
             "high": quote.high,
             "low": quote.low,
             "volume": quote.volume,
             "extra": dict(quote.extra) if quote.extra else {},
         }
-
-    async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
-        """批量获取行情数据，使用批量API优化性能"""
-        quotes = []
-        remaining_assets = []
-
-        for asset in assets:
-            cache_key = f"quote:{asset.code}"
-            cached = await self._cache.async_get(cache_key)
-            if cached:
-                in_trading = is_trading_hours(asset.market)
-                if in_trading:
-                    logger.debug(
-                        "Cache hit (trading hours)",
-                        LogContext(
-                            operation="cache_lookup", code=asset.code, market=asset.market.value, cache_hit=True
-                        ),
-                    )
-                quotes.append(Quote(**cached))
-            else:
-                remaining_assets.append(asset)
-
-        if not remaining_assets:
-            return quotes
-
-        market_groups: dict[Market, list[Asset]] = {}
-        fund_listed: list[Asset] = []  # 场内 ETF/LOF → 股票行情源
-        fund_otc: list[Asset] = []  # 场外基金 → 净值源
-
-        for asset in remaining_assets:
-            if asset.type == AssetType.FUND:
-                if code_mapper.is_likely_listed(asset.code):
-                    fund_listed.append(asset)
-                else:
-                    fund_otc.append(asset)
-            else:
-                market_groups.setdefault(asset.market, []).append(asset)
-
-        # 并行获取各市场数据
-        tasks = []
-
-        global_assets = market_groups.pop(Market.GLOBAL, [])
-        if global_assets:
-            secids = [code_mapper.to_eastmoney_secid(a.api_code, a.market) for a in global_assets]
-            tasks.append(self._fetch_global_batch(global_assets, secids))
-
-        # 股票批量: 非FUND 资产 + 场内 ETF/LOF
-        stock_assets = [a for assets in market_groups.values() for a in assets] + fund_listed
-        if stock_assets and self._sources:
-            tasks.append(self._fetch_from_sources(stock_assets))
-
-        # 净值批量: 场外基金
-        if fund_otc and self._fund_source:
-            tasks.append(self._fetch_fund_from_source(fund_otc))
-
-        # 并行执行所有任务
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-
-        for result in results:
-            if isinstance(result, list):
-                quotes.extend(result)
-            elif isinstance(result, Exception):
-                logger.warning(f"Batch fetch failed: {result}")
-
-        # 场内ETF股票批量未拿到或无效(price<=0, 如 163806 实为场外) → 兜底净值批量
-        listed_codes = {a.code for a in fund_listed}
-        listed_valid = {q.code for q in quotes if q.code in listed_codes and q.price > 0}
-        listed_missing = [a for a in fund_listed if a.code not in listed_valid]
-        if listed_missing and self._fund_source:
-            missing_codes = {a.code for a in listed_missing}
-            quotes = [q for q in quotes if q.code not in missing_codes]
-            quotes.extend(await self._fetch_fund_from_source(listed_missing))
-
-        return quotes
-
-    async def _fetch_from_sources(self, assets: list[Asset]) -> list[Quote]:
-        quotes = []
-        for source in self._sources:
-            try:
-                fetched = await source.fetch_all(assets)
-                if fetched:
-                    quotes.extend(fetched)
-                    for quote in fetched:
-                        asset = next((a for a in assets if a.code == quote.code), None)
-                        if asset:
-                            ttl = self._cache_strategy.get_ttl(asset.type, asset.market)
-                            cache_key = f"quote:{quote.code}"
-                            await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
-                    break
-            except Exception as e:
-                logger.warning(f"Source {source.name} failed: {e}")
-                continue
-        return quotes
-
-    async def _fetch_fund_from_source(self, assets: list[Asset]) -> list[Quote]:
-        if not self._fund_source:
-            return []
-        try:
-            fetched = await self._fund_source.fetch_all(assets)
-            for quote in fetched:
-                asset = next((a for a in assets if a.code == quote.code), None)
-                if asset:
-                    ttl = self._cache_strategy.get_ttl(asset.type, asset.market)
-                    cache_key = f"quote:{quote.code}"
-                    await self._cache.async_set(cache_key, self._quote_to_dict(quote), ttl)
-            return fetched
-        except Exception as e:
-            logger.warning(f"Fund source failed: {e}")
-            return []
-
-    async def _fetch_global_batch(self, assets: list[Asset], secids: list[str]) -> list[Quote]:
-        if not secids:
-            return []
-
-        em = self._config.datasource.eastmoney
-        url = em.batch_quote_url
-        params = {
-            "fltt": 2,
-            "invt": 2,
-            "secids": ",".join(secids),
-            "fields": em.BATCH_FIELDS,
-        }
-
-        data = await self._http_client.fetch(url, params=params)
-
-        if not data or not isinstance(data, dict) or data.get("rc") != 0 or not data.get("data"):
-            return []
-
-        quotes = []
-        asset_map = {
-            asset.api_code.split(".")[1] if "." in asset.api_code else asset.api_code: asset for asset in assets
-        }
-
-        for item in data["data"].get("diff", []):
-            code = item.get(em.F_BATCH_CODE)
-            if not code or code not in asset_map:
-                continue
-
-            asset = asset_map[code]
-            price = float(item.get(em.F_BATCH_PRICE, 0)) if item.get(em.F_BATCH_PRICE) else 0.0
-            change_percent = float(item.get(em.F_BATCH_CHANGE, 0)) if item.get(em.F_BATCH_CHANGE) else 0.0
-
-            quotes.append(
-                Quote(
-                    code=asset.code,
-                    name=item.get(em.F_BATCH_NAME, asset.name),
-                    price=price,
-                    change_percent=change_percent,
-                    update_time=utcnow(),
-                    market=asset.market,
-                    type=asset.type,
-                    high=float(item.get(em.F_BATCH_HIGH, 0)) if item.get(em.F_BATCH_HIGH) else None,
-                    low=float(item.get(em.F_BATCH_LOW, 0)) if item.get(em.F_BATCH_LOW) else None,
-                    volume=float(item.get(em.F_BATCH_VOLUME, 0))
-                    if item.get(em.F_BATCH_VOLUME) and item.get(em.F_BATCH_VOLUME) != "-"
-                    else None,
-                )
-            )
-
-            ttl = self._cache_strategy.get_ttl(asset.type, asset.market)
-            cache_key = f"quote:{asset.code}"
-            await self._cache.async_set(cache_key, self._quote_to_dict(quotes[-1]), ttl)
-
-        return quotes
