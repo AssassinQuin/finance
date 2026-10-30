@@ -1,3 +1,4 @@
+import asyncio
 import re
 from typing import Annotated
 
@@ -5,11 +6,15 @@ import typer
 from rich import box
 from rich.table import Table
 
+from ..core.code_mapper import code_mapper
 from ..core.container import container
 from ..core.exceptions import AssetNotFoundError
-from ..core.models import AssetMaster
+from ..core.models import Asset, AssetMaster, AssetType, Market, Quote
 from ..utils.command import run_command
+from ..utils.logger import get_logger
 from ..utils.presenter import ConsolePresenter
+
+logger = get_logger("fcli.watchlist")
 
 app = typer.Typer(help="自选股管理", context_settings={"help_option_names": ["-h", "--help"]})
 
@@ -40,7 +45,79 @@ async def _query():
                 ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
                 return
             quotes = await container.quote_service.fetch_all(assets)
-    ConsolePresenter.print_quote_table(quotes)
+            premium, _fx = await asyncio.gather(
+                _latest_premiums(assets),
+                _annotate_cny(quotes),
+            )
+            cumret = await _cumulative_returns(assets, quotes)
+    ConsolePresenter.print_quote_table(quotes, premium=premium, cumret=cumret)
+
+
+async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
+    """场内 ETF 的最新折溢价率（etf_premium_history 表现成数据）。"""
+    codes = [a.code for a in assets if a.type == AssetType.FUND and code_mapper.is_likely_listed(a.code)]
+    if not codes:
+        return {}
+    try:
+        records = await container.etf_premium_service.get_latest(codes)
+        return {r.etf_code: r.premium_rate for r in records}
+    except Exception as e:  # 增强列失败不阻塞主行情
+        logger.warning(f"premium lookup failed: {e}")
+        return {}
+
+
+async def _cumulative_returns(assets: list[Asset], quotes: list[Quote]) -> dict[str, float]:
+    """场外基金自添加以来累计收益（当前价 vs added_at 当日/之前最近净值）。"""
+    by_code = {q.code: q for q in quotes}
+    out: dict[str, float] = {}
+    for asset in assets:
+        if asset.type != AssetType.FUND or code_mapper.is_likely_listed(asset.code):
+            continue  # 场内无历史价源，暂不计算
+        quote = by_code.get(asset.code)
+        if not quote or quote.price <= 0:
+            continue
+        base = await _base_nav_cached(asset)
+        if base and base > 0:
+            out[asset.code] = (quote.price / base - 1) * 100
+    return out
+
+
+async def _base_nav_cached(asset: Asset) -> float | None:
+    """added_at 基准净值（FileCache 30 天——added_at 固定，基准不变）。"""
+    cache = container.cache
+    key = f"cumbase:{asset.code}"
+    hit = await cache.async_get(key)
+    if hit:
+        return float(hit["nav"])
+    try:
+        history = await container.fund_nav_source.fetch_nav_history(asset)
+    except Exception as e:
+        logger.warning(f"nav history failed for {asset.code}: {e}")
+        return None
+    if not history:
+        return None
+    target = asset.added_at.date() if asset.added_at else None
+    prior = [p for p in history if target and p.date <= target] or history[:1]
+    base = prior[-1]
+    await cache.async_set(key, {"nav": base.nav, "date": str(base.date)}, 30 * 86400)
+    return base.nav
+
+
+async def _annotate_cny(quotes: list[Quote]) -> bool:
+    """US 资产行情附 CNY 换算价（extra.price_cny，展示层标注）。"""
+    us_quotes = [q for q in quotes if q.market == Market.US]
+    if not us_quotes:
+        return False
+    try:
+        rate = await container.forex_service.get_rate("USD", "CNY")
+    except Exception as e:
+        logger.warning(f"fx rate failed: {e}")
+        return False
+    if not rate:
+        return False
+    for q in us_quotes:
+        q.extra["price_cny"] = round(q.price * rate.rate, 2)
+    return True
 
 
 # ---------------------------------------------------------------------------

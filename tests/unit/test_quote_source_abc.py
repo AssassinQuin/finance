@@ -23,15 +23,15 @@ def _asset(code="510300", type_=AssetType.FUND) -> Asset:
 
 
 def _quote(price=4.0, **kw) -> Quote:
-    base = dict(
-        code="510300",
-        name="沪深300ETF",
-        price=price,
-        change_percent=1.0,
-        update_time=datetime(2026, 10, 30, 14, 0),
-        market=Market.CN,
-        type=AssetType.FUND,
-    )
+    base = {
+        "code": "510300",
+        "name": "沪深300ETF",
+        "price": price,
+        "change_percent": 1.0,
+        "update_time": datetime(2026, 10, 30, 14, 0),
+        "market": Market.CN,
+        "type": AssetType.FUND,
+    }
     base.update(kw)
     return Quote(**base)
 

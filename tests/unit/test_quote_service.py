@@ -277,3 +277,13 @@ class TestStructuredLogging:
         msg = caplog.records[-1].getMessage()
         assert msg.startswith("Quote fetched")  # 修复前：TypeError
         assert "code=003376" in msg  # 统一日志后：kv 渲染进 message
+
+
+class TestSourceAttribution:
+    async def test_save_quote_records_source_in_extra(self):
+        """数据源随 Quote 落缓存（展示层"来源"列依据）。"""
+        svc, _, _ = _make_service()
+        q = await svc._save_quote(_quote("007605", 1.61, data_kind=DataKind.ESTIMATE), "etf88")
+        assert q.extra["source"] == "etf88"
+        cached = svc._cache.async_set.call_args.args[1]
+        assert cached["extra"]["source"] == "etf88"

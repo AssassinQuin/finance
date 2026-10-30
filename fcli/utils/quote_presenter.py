@@ -3,14 +3,13 @@ from rich.table import Table
 
 from ..core.models import Asset, DataKind, Quote
 from .base_presenter import BasePresenter, console
-from .time_util import DATETIME_FORMAT
 
 
 class QuotePresenter(BasePresenter):
     @staticmethod
     def print_asset_table(assets: list[Asset]):
         table = Table(box=box.SIMPLE, header_style="bold cyan")
-        table.add_column("代码", justify="left", style="green")
+        table.add_column("代码", justify="left", style="green", min_width=6, no_wrap=True)
         table.add_column("名称", justify="left")
         table.add_column("市场", justify="center")
         table.add_column("类型", justify="center")
@@ -28,17 +27,31 @@ class QuotePresenter(BasePresenter):
         console.print(table)
 
     @staticmethod
-    def print_quote_table(quotes: list[Quote]):
+    def print_quote_table(
+        quotes: list[Quote],
+        *,
+        premium: dict[str, float] | None = None,
+        cumret: dict[str, float] | None = None,
+    ):
+        """自选行情表（增强版）。
+
+        Args:
+            premium: 场内 ETF 最新折溢价率（code → %，正=溢价）。
+            cumret: 自添加以来累计收益（code → %）。
+        """
+        premium = premium or {}
+        cumret = cumret or {}
         table = Table(box=box.SIMPLE, header_style="bold cyan")
         table.add_column("#", justify="center", style="dim", width=2)
-        table.add_column("代码", justify="left", style="green")
-        table.add_column("名称", justify="left")
-        table.add_column("最新价", justify="right")
-        table.add_column("涨跌幅", justify="right")
-        table.add_column("更新时间", justify="right")
+        table.add_column("代码", justify="left", style="green", min_width=6, no_wrap=True)
+        table.add_column("名称", justify="left", no_wrap=True, max_width=12)
+        table.add_column("价", justify="right")
+        table.add_column("涨跌", justify="right")
+        table.add_column("振幅", justify="right", style="dim")
+        table.add_column("累计", justify="right")
+        table.add_column("溢价", justify="right")
+        table.add_column("时间", justify="right", style="dim")
         table.add_column("状态", justify="center")
-        table.add_column("市场", justify="center")
-        table.add_column("类型", justify="center")
 
         sorted_quotes = sorted(quotes, key=lambda q: q.change_percent, reverse=True)
 
@@ -51,22 +64,73 @@ class QuotePresenter(BasePresenter):
             else:
                 change_style = "white"
 
-            market_cn = QuotePresenter._get_market_display(quote.market.value)
             type_cn, type_color = QuotePresenter._get_type_display(quote.type.value)
             status_text, status_style = QuotePresenter._get_status_display(quote.data_kind)
+            if quote.data_kind is DataKind.ESTIMATE and QuotePresenter._is_stale(quote):
+                status_text, status_style = "估值⚠", "yellow"
+
+            # 日内振幅（仅场内有值）
+            if quote.high and quote.low and quote.low > 0:
+                day_range = f"{(quote.high - quote.low) / quote.low * 100:.1f}%"
+            else:
+                day_range = "-"
+
+            # 累计收益（自添加）
+            cum = cumret.get(quote.code)
+            cum_str = f"{cum:+.2f}%" if cum is not None else "-"
+
+            # 偏离（估值行，etf88 溯源）/ 溢价（场内 ETF）
+            extra = quote.extra or {}
+            if quote.data_kind is DataKind.ESTIMATE and extra.get("deviation") not in (None, "", "---"):
+                spread_str = f"±{extra['deviation']}%"
+            elif quote.code in premium:
+                p = premium[quote.code]
+                spread_str = f"[{'red' if p > 0 else 'green'}]{p:+.2f}%[/{'red' if p > 0 else 'green'}]"
+            else:
+                spread_str = "-"
+
+            name = quote.name
+            if (extra := quote.extra or {}).get("price_cny"):
+                name = f"{name} ¥{extra['price_cny']}"
 
             table.add_row(
                 str(i),
                 quote.code,
-                quote.name,
+                name,
                 f"{quote.price:.2f}",
                 f"[{change_style}]{change_str}[/{change_style}]",
-                quote.update_time.strftime(DATETIME_FORMAT),
+                day_range,
+                cum_str,
+                spread_str,
+                quote.update_time.strftime("%H:%M"),
                 f"[{status_style}]{status_text}[/{status_style}]",
-                market_cn,
-                f"[{type_color}]{type_cn}[/{type_color}]",
             )
         console.print(table)
+        QuotePresenter._print_summary(quotes)
+
+    @staticmethod
+    def _is_stale(quote: Quote, threshold_minutes: int = 15) -> bool:
+        """估值时间距今超过阈值视为陈旧（etf88 为 naive 北京时间，用 naive now 比较）。"""
+        from datetime import datetime
+
+        age = datetime.now() - quote.update_time
+        return age.total_seconds() > threshold_minutes * 60
+
+    @staticmethod
+    def _print_summary(quotes: list[Quote]) -> None:
+        """汇总行：平均涨跌幅 + 涨跌家数。"""
+        if not quotes:
+            return
+        changes = [q.change_percent for q in quotes]
+        avg = sum(changes) / len(changes)
+        n_up = sum(1 for c in changes if c > 0)
+        n_down = sum(1 for c in changes if c < 0)
+        n_flat = len(changes) - n_up - n_down
+        avg_style = "red" if avg > 0 else ("green" if avg < 0 else "white")
+        console.print(
+            f"📊 平均 [{avg_style}]{avg:+.2f}%[/{avg_style}] ｜ 涨{n_up} 跌{n_down} 平{n_flat}（共{len(quotes)}）",
+            style="dim",
+        )
 
     @staticmethod
     def _get_status_display(data_kind: DataKind) -> tuple[str, str]:
@@ -83,7 +147,7 @@ class QuotePresenter(BasePresenter):
     @staticmethod
     def print_search_table(assets: list[Asset]):
         table = Table(box=box.SIMPLE, header_style="bold cyan", title="搜索结果")
-        table.add_column("代码", justify="left", style="green")
+        table.add_column("代码", justify="left", style="green", min_width=6, no_wrap=True)
         table.add_column("名称", justify="left")
         table.add_column("市场", justify="center")
         table.add_column("类型", justify="center")

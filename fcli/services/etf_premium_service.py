@@ -52,6 +52,12 @@ class ETFPremiumService:
     async def get_history(self, codes: list[str] | None = None, limit: int = 500) -> list[ETFPremiumHistory]:
         return await self._store.get_history(codes or self._default_codes, limit=limit)
 
+    async def get_latest(self, codes: list[str]) -> list[ETFPremiumHistory]:
+        """每只 ETF 的最新折溢价记录（行情表"溢价"列数据源）。"""
+        if not codes:
+            return []
+        return await self._store.get_latest(codes)
+
     def _build_asset(self, code: str) -> Asset:
         return Asset(
             code=code,

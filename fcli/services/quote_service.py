@@ -186,6 +186,9 @@ class QuoteService:
         )
 
     async def _save_quote(self, quote: Quote, source_name: str) -> Quote:
+        # 数据源随 Quote 落缓存（展示层"来源"列依据）
+        if quote.extra.get("source") != source_name:
+            quote = quote.model_copy(update={"extra": {**quote.extra, "source": source_name}})
         ttl = self._cache_strategy.get_ttl(quote.type, quote.market)
         # 日净值一天只更新一次，不用盘中短 TTL（避免反复请求净值源）
         if quote.data_kind is DataKind.DAILY_NAV and ttl < 3600:

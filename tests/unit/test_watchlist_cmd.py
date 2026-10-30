@@ -44,7 +44,7 @@ class TestQuery:
 
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_container.quote_service.fetch_all.assert_called_once_with([asset1, asset2])
-        mock_presenter.print_quote_table.assert_called_once_with([quote1, quote2])
+        mock_presenter.print_quote_table.assert_called_once_with([quote1, quote2], premium={}, cumret={})
 
     async def test_query_empty_watchlist(self, mock_container, mock_presenter):
         mock_container.watchlist_service.list_assets.return_value = []
