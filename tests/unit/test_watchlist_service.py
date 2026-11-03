@@ -3,7 +3,7 @@
 from datetime import datetime
 from unittest.mock import AsyncMock
 
-from fcli.core.models import Asset, AssetType, Market, Quote
+from fcli.models import Asset, AssetType, Market, Quote
 from fcli.services.watchlist_service import WatchlistService
 
 

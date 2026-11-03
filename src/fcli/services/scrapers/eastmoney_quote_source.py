@@ -4,9 +4,8 @@ import asyncio
 
 from ...core.code_mapper import code_mapper
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models import Asset, AssetType, Quote
-from ...core.models.base import Market
 from ...infra.http_client import HttpClient
+from ...models import Asset, AssetType, Market, Quote
 from ...utils.calc import calc_change_percent
 from ...utils.logger import quote_logger as logger
 from ...utils.time_util import utcnow

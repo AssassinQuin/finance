@@ -7,7 +7,7 @@ from ..core import db
 from ..core.code_mapper import code_mapper
 from ..core.container import container
 from ..core.exceptions import AssetNotFoundError
-from ..core.models import Asset, AssetType, Quote
+from ..models import Asset, AssetType, Quote
 from ..utils.command import run_command
 from ..utils.logger import get_logger
 from ..utils.presenter import ConsolePresenter

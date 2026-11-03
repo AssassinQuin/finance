@@ -15,7 +15,7 @@ import pytest
 
 from fcli.core.code_mapper import code_mapper
 from fcli.core.interfaces.source import QuoteSourceABC
-from fcli.core.models import Asset, AssetType, DataKind, Market, Quote
+from fcli.models import Asset, AssetType, DataKind, Market, Quote
 from fcli.services.quote_registry import SourceRegistry
 from fcli.services.quote_service import QuoteService
 

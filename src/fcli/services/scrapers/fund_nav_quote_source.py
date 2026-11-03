@@ -13,8 +13,8 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 from ...core.interfaces.source import QuoteSourceABC
-from ...core.models import Asset, AssetType, DataKind, Market, Quote
 from ...infra.http_client import HttpClient
+from ...models import Asset, AssetType, DataKind, Market, Quote
 from ...utils.logger import quote_logger as logger
 from ...utils.time_util import now_for_market, utcnow
 

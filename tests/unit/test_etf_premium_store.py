@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 
 from fcli.core import db
-from fcli.core.models.etf_premium import ETFPremiumHistory
 from fcli.core.stores.etf_premium import ETFPremiumStore
+from fcli.models import ETFPremiumHistory
 
 
 @pytest.fixture(autouse=True)

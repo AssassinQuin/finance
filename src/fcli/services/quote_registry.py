@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ..core.interfaces.source import QuoteSourceABC
-from ..core.models import Asset
+from ..models import Asset
 from ..utils.logger import quote_logger as logger
 
 

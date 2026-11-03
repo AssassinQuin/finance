@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from fcli.core.models import (
+from fcli.models import (
     Asset,
     AssetType,
     Market,

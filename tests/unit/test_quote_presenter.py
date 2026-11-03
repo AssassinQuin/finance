@@ -5,7 +5,7 @@ from io import StringIO
 
 from rich.console import Console
 
-from fcli.core.models import AssetType, DataKind, Market, Quote
+from fcli.models import AssetType, DataKind, Market, Quote
 from fcli.utils import quote_presenter
 from fcli.utils.quote_presenter import QuotePresenter
 

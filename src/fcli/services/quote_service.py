@@ -12,8 +12,8 @@ from datetime import datetime
 from ..core.cache_strategy import CacheStrategyBase
 from ..core.config import Settings
 from ..core.interfaces.cache import CacheABC
-from ..core.models import Asset, DataKind, Quote
 from ..infra.http_client import HttpClient
+from ..models import Asset, DataKind, Quote
 from ..utils.logger import LogContext
 from ..utils.logger import quote_logger as logger
 from ..utils.time_util import is_trading_hours

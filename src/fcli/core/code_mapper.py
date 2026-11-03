@@ -9,15 +9,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .models import Asset
-    from .models.base import AssetType, Market
+    from fcli.models import Asset, AssetType, Market
 
 
 class CodeMapper:
     """统一代码映射 — code→api_code / secid 的唯一真相来源"""
 
     def infer_market(self, code: str) -> Market:
-        from .models.base import Market
+        from fcli.models import Market
 
         code_upper = code.upper().strip()
 
@@ -37,7 +36,7 @@ class CodeMapper:
         return Market.US
 
     def infer_type(self, code: str) -> AssetType:
-        from .models.base import AssetType
+        from fcli.models import AssetType
 
         gold_codes = {"GC", "XAU", "GOLD"}
         if code.upper().strip() in gold_codes:
@@ -69,7 +68,7 @@ class CodeMapper:
         return code.isdigit() and len(code) == 6 and code.startswith(("15", "16", "50", "51", "52"))
 
     def to_sina_code(self, code: str, market: Market) -> str:
-        from .models.base import Market
+        from fcli.models import Market
 
         if market == Market.CN:
             if code[:2] in ("sh", "SH", "sz", "SZ"):
@@ -84,7 +83,7 @@ class CodeMapper:
         raise ValueError(f"Sina: unsupported market {market}")
 
     def to_eastmoney_secid(self, api_code: str, market: Market) -> str:
-        from .models.base import Market
+        from fcli.models import Market
 
         if market == Market.CN:
             if api_code[:2] in ("sh", "SH", "sz", "SZ"):
@@ -104,7 +103,7 @@ class CodeMapper:
         raise ValueError(f"Eastmoney: unsupported market {market}")
 
     def create_asset(self, code: str) -> Asset:
-        from .models import Asset
+        from fcli.models import Asset
 
         code = code.strip()
         code_upper = code.upper()

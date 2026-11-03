@@ -2,9 +2,9 @@
 
 from datetime import date
 
+from ...models import AssetPricePoint
 from ...utils.logger import get_logger
 from .. import db
-from ..models.asset_price import AssetPricePoint
 
 logger = get_logger("fcli.stores.assetpricehistory")
 

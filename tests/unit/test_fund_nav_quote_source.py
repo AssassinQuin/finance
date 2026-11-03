@@ -3,7 +3,7 @@
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 
-from fcli.core.models import Asset, AssetType, Market
+from fcli.models import Asset, AssetType, Market
 from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource, NavPoint
 
 # 构造 pingzhongdata 风格的 JS 响应(最新一条在数组末尾)
@@ -137,7 +137,7 @@ class TestDataKindEmission:
         """fund_nav 产出的 Quote 必须带 data_kind=DAILY_NAV（状态列/TTL 依据）。"""
         from unittest.mock import AsyncMock, MagicMock
 
-        from fcli.core.models import AssetType, DataKind, Market
+        from fcli.models import AssetType, DataKind, Market
         from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource
 
         src = FundNavQuoteSource.__new__(FundNavQuoteSource)

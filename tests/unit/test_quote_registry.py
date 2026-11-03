@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-from fcli.core.models import Asset, AssetType, Market
+from fcli.models import Asset, AssetType, Market
 from fcli.services.quote_registry import SourceRegistry
 
 

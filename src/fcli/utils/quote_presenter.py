@@ -1,7 +1,7 @@
 from rich import box
 from rich.table import Table
 
-from ..core.models import Asset, DataKind, Quote
+from ..models import Asset, DataKind, Quote
 from .base_presenter import BasePresenter, console
 
 

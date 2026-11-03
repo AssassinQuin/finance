@@ -3,7 +3,7 @@
 import pytest
 
 from fcli.core.code_mapper import code_mapper
-from fcli.core.models import AssetType, Market
+from fcli.models import AssetType, Market
 
 
 class TestInferMarket:

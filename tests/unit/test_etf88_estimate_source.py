@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-from fcli.core.models import Asset, AssetType, DataKind, Market
+from fcli.models import Asset, AssetType, DataKind, Market
 from fcli.services.scrapers.etf88_estimate_source import Etf88EstimateSource
 
 _VALID = {

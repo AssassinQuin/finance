@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from unittest.mock import AsyncMock, MagicMock
 
-from fcli.core.models import Asset, AssetType, DataKind, Market, Quote
+from fcli.models import Asset, AssetType, DataKind, Market, Quote
 from fcli.services.asset_history_service import AssetHistoryService
 
 

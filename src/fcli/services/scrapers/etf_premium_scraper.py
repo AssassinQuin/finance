@@ -3,8 +3,7 @@
 from datetime import date
 
 from fcli.core.code_mapper import code_mapper
-from fcli.core.models.asset import Asset, Market
-from fcli.core.models.etf_premium import ETFPremiumHistory
+from fcli.models import Asset, ETFPremiumHistory, Market
 from fcli.utils.logger import get_logger
 
 from .fund_nav_quote_source import FundNavQuoteSource

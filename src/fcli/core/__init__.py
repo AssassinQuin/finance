@@ -1,6 +1,6 @@
 """Core module exports."""
 
-from . import db, models, stores
+from . import db, stores
 from .config import config
 from .exceptions import (
     AllSourcesFailedError,
@@ -18,7 +18,6 @@ __all__ = [
     "config",
     "db",
     "stores",
-    "models",
     "FcliError",
     "SourceError",
     "SourceUnavailableError",

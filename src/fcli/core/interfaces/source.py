@@ -6,10 +6,10 @@ Defines contracts for data source services.
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar
 
-from ..models.base import DataKind
+from ...models import DataKind
 
 if TYPE_CHECKING:
-    from ..models import Asset, Quote
+    from ...models import Asset, Quote
 
 
 class DataSourceABC(ABC):

@@ -12,9 +12,8 @@
 from datetime import date
 
 from ..core.code_mapper import code_mapper
-from ..core.models import Asset, AssetType, DataKind, Quote
-from ..core.models.asset_price import AssetPricePoint
 from ..core.stores.asset_price_history import AssetPriceHistoryStore
+from ..models import Asset, AssetPricePoint, AssetType, DataKind, Quote
 from ..utils.logger import get_logger
 from .scrapers.etf_premium_scraper import ETFPremiumScraper
 from .scrapers.fund_nav_quote_source import FundNavQuoteSource

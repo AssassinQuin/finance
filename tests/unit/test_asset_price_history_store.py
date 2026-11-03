@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 
 from fcli.core import db
-from fcli.core.models.asset_price import AssetPricePoint
 from fcli.core.stores.asset_price_history import AssetPriceHistoryStore
+from fcli.models import AssetPricePoint
 
 
 @pytest.fixture(autouse=True)

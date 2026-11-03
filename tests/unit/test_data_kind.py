@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from fcli.core.models import AssetType, DataKind, Market, Quote
+from fcli.models import AssetType, DataKind, Market, Quote
 
 
 def _quote(**kw) -> Quote:

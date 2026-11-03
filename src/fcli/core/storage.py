@@ -6,8 +6,9 @@ import os
 import tempfile
 from pathlib import Path
 
+from fcli.models import Asset
+
 from .interfaces.storage import StorageABC
-from .models import Asset
 
 
 class FileStorage(StorageABC):

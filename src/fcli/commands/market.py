@@ -9,7 +9,7 @@ from rich.table import Table
 
 from ..core import db
 from ..core.container import container
-from ..core.models import ETFPremiumHistory
+from ..models import ETFPremiumHistory
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
 

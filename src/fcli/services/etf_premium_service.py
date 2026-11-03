@@ -4,9 +4,8 @@ from datetime import date
 
 from dateutil.relativedelta import relativedelta
 
-from fcli.core.models.asset import Asset, AssetType, Market
-from fcli.core.models.etf_premium import ETFPremiumHistory
 from fcli.core.stores.etf_premium import ETFPremiumStore
+from fcli.models import Asset, AssetType, ETFPremiumHistory, Market
 from fcli.services.scrapers.etf_premium_scraper import ETFPremiumScraper, gather_premium_history
 from fcli.utils.logger import get_logger
 from fcli.utils.time_util import now_for_market

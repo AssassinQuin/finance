@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fcli.core.models import Asset, AssetType, Market
+from fcli.models import Asset, AssetType, Market
 from fcli.services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
 
 

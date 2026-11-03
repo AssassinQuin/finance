@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from .models.base import AssetType, Market
+from fcli.models import AssetType, Market
 
 
 class CacheStrategyBase(ABC):

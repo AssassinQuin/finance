@@ -3,7 +3,7 @@ from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from fcli.core.config import config
-from fcli.core.models.base import Market
+from fcli.models import Market
 
 MONTH_FORMAT = "%Y-%m"
 DATE_FORMAT = "%Y-%m-%d"

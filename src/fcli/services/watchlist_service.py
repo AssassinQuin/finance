@@ -5,8 +5,8 @@ from __future__ import annotations
 from ..core.code_mapper import code_mapper
 from ..core.interfaces.source import QuoteSourceABC
 from ..core.interfaces.storage import StorageABC
-from ..core.models import Asset, AssetType
 from ..core.storage import FileStorage
+from ..models import Asset, AssetType
 from ..utils.logger import get_logger
 
 logger = get_logger("fcli.watchlist")

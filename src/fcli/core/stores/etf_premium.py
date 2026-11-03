@@ -2,9 +2,9 @@
 
 from datetime import date
 
+from ...models import ETFPremiumHistory
 from ...utils.logger import get_logger
 from .. import db
-from ..models.etf_premium import ETFPremiumHistory
 
 logger = get_logger("fcli.stores.etfpremium")
 

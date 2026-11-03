@@ -2,8 +2,7 @@ from datetime import date
 
 import pytest
 
-from fcli.core.models.asset import Asset, AssetType, Market
-from fcli.core.models.etf_premium import ETFPremiumHistory
+from fcli.models import Asset, AssetType, ETFPremiumHistory, Market
 from fcli.services.etf_premium_service import ETFPremiumService
 from fcli.services.scrapers.etf_premium_scraper import ETFPremiumScraper
 from fcli.services.scrapers.fund_nav_quote_source import NavPoint
