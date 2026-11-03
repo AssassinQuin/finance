@@ -5,10 +5,8 @@ from datetime import date
 from typing import Annotated
 
 import typer
-from rich.console import Console
-from rich.table import Table
 
-from fcli import db
+from fcli import db, render
 from fcli.cache import file_cache
 from fcli.codemap import code_mapper
 from fcli.exceptions import AssetNotFoundError
@@ -116,10 +114,10 @@ async def _percentile_rows(assets: list[Asset]) -> dict[str, dict[str, float | N
     out: dict[str, dict[str, float | None]] = {}
     for asset in assets:
         if asset.type == AssetType.FUND and code_mapper.is_likely_listed(asset.code):
-            recs = await premium_service._store.get_history([asset.code], limit=20000)
+            recs = await premium_service.get_series(asset.code)
             series = [(r.trade_date, r.premium_rate) for r in recs]
         else:
-            points = await history_service._store.get_history(asset.code)
+            points = await history_service.get_series(asset.code)
             series = [(p.trade_date, p.price) for p in points]
         if not series:
             continue
@@ -162,7 +160,7 @@ async def _base_nav_cached(asset: Asset) -> float | None:
     if hit:
         return float(hit["nav"])
     try:
-        history = await premium_service._scraper._fund_nav_source.fetch_nav_history(asset)
+        history = await premium_service.nav_source.fetch_nav_history(asset)
     except Exception as e:
         logger.warning(f"nav history failed for {asset.code}: {e}")
         return None
@@ -327,10 +325,10 @@ def premium(
     ConsolePresenter.print_info("正在获取 ETF 折溢价历史...")
     records = run_command(_update_premium_history(selected, start_date), "更新 ETF 折溢价失败")
     saved = premium_service.last_save_succeeded
-    _print_premium_table(records, saved=saved)
+    render.print_premium_table(records, saved=saved)
     stats = run_command(_premium_stats(selected), "统计溢价百分位失败")
     if stats:
-        _print_premium_stats(stats)
+        render.print_premium_stats(stats)
 
 
 async def _update_premium_history(codes: list[str] | None, since: date | None):
@@ -341,65 +339,6 @@ async def _update_premium_history(codes: list[str] | None, since: date | None):
 async def _premium_stats(codes: list[str]):
     async with db.session():
         return await premium_service.get_percentile_stats(codes)
-
-
-def _print_premium_stats(stats: dict[str, dict]) -> None:
-    """当日溢价率在 今年/近3年/历史 的百分位表（CDF 语义：值 ≤ 当日的比例）。"""
-    table = Table(title="当日溢价百分位")
-    table.add_column("代码", style="green")
-    table.add_column("当日溢价", justify="right")
-    table.add_column("今年", justify="right")
-    table.add_column("近3年", justify="right")
-    table.add_column("历史", justify="right")
-
-    def _fmt(w: dict) -> str:
-        p = w["percentile"]
-        if p is None:
-            return "-"
-        style = "red" if p >= 80 else ("yellow" if p >= 60 else "green")
-        return f"[{style}]{p:.0f}%[/{style}] ({w['n']}天)"
-
-    for s in stats.values():
-        table.add_row(
-            s["etf_code"],
-            f"{s['latest_rate']:+.2f}% ({s['latest_date']})",
-            _fmt(s["ytd"]),
-            _fmt(s["three_year"]),
-            _fmt(s["all"]),
-        )
-    Console().print(table)
-
-
-def _print_premium_table(records, *, saved: bool = True) -> None:
-    """Print the most recent records returned by a premium-history update."""
-    if not records:
-        ConsolePresenter.print_warning("未获取到 ETF 折溢价记录")
-        return
-
-    table = Table(title="ETF 折溢价历史")
-    table.add_column("代码", style="green")
-    table.add_column("名称")
-    table.add_column("日期", justify="center")
-    table.add_column("收盘价", justify="right")
-    table.add_column("单位净值", justify="right")
-    table.add_column("折溢价率", justify="right")
-
-    for record in records[-30:]:
-        rate_color = "red" if record.premium_rate > 0 else "green"
-        table.add_row(
-            record.etf_code,
-            record.etf_name,
-            record.trade_date.isoformat(),
-            f"{record.close_price:.4f}",
-            f"{record.nav:.4f}",
-            f"[{rate_color}]{record.premium_rate:+.2f}%[/{rate_color}]",
-        )
-
-    Console().print(table)
-    if saved:
-        ConsolePresenter.print_success(f"已获取 {len(records)} 条记录并写入数据库")
-    else:
-        ConsolePresenter.print_warning(f"已获取 {len(records)} 条记录，但数据库写入不完整")
 
 
 if __name__ == "__main__":

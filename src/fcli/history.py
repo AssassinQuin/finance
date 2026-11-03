@@ -34,6 +34,10 @@ class AssetHistoryService:
         self._fund_nav_source = fund_nav_source
         self._kline_scraper = kline_scraper
 
+    async def get_series(self, code: str) -> list[AssetPricePoint]:
+        """单资产价格/净值序列（百分位/分析公共入口，委托 store）。"""
+        return await self._store.get_history(code)
+
     async def record_from_quotes(self, quotes: list[Quote]) -> int:
         """行情快照落库：返回写入点数（0 = 无可记录）。"""
         points: list[AssetPricePoint] = []
@@ -127,6 +131,10 @@ class AssetPriceHistoryStore:
             logger.error(f"Failed to upsert {len(points)} price points: {exc}")
             return 0
 
+    async def get_series(self, code: str) -> list[AssetPricePoint]:
+        """单资产价格/净值序列（百分位/分析用公共入口）。"""
+        return await self._store.get_history(code)
+
     async def get_history(self, code: str, since: date | None = None) -> list[AssetPricePoint]:
         if since:
             rows = await db.fetch_all(
@@ -166,5 +174,5 @@ from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 history_service = AssetHistoryService(
     store=AssetPriceHistoryStore(),
     fund_nav_source=FundNavQuoteSource(http_client=http_client),
-    kline_scraper=premium_service._scraper,
+    kline_scraper=premium_service.scraper,
 )

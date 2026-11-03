@@ -79,6 +79,20 @@ class ETFPremiumService:
             return []
         return await self._store.get_latest(codes)
 
+    async def get_series(self, code: str, limit: int = 20000) -> list[ETFPremiumHistory]:
+        """单只 ETF 的折溢价序列（百分位/分析用公共入口）。"""
+        return await self._store.get_history([code], limit=limit)
+
+    @property
+    def nav_source(self) -> FundNavQuoteSource:
+        """共享的净值源（kline 对齐 + 基准净值查询公共入口）。"""
+        return self._scraper._fund_nav_source
+
+    @property
+    def scraper(self) -> ETFPremiumScraper:
+        """K 线抓取器（history 域回填复用）。"""
+        return self._scraper
+
     async def get_percentile_stats(self, codes: list[str]) -> dict[str, dict]:
         """当日溢价率在 今年/近3年/历史 三窗口的百分位。
 
