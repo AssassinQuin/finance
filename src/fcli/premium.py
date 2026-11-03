@@ -208,13 +208,23 @@ async def gather_premium_history(
     codes: list[str],
     start_date: date | None,
 ) -> list[ETFPremiumHistory]:
-    """Fetch ETF histories sequentially to avoid source rate limits."""
+    """Fetch ETF histories sequentially to avoid source rate limits.
+
+    单只失败（限流/源抖动）记 error 并继续——批量场景一只挂不应全军覆没；
+    全部失败才 raise（调用方走"未获取到记录"路径）。
+    """
     records: list[ETFPremiumHistory] = []
+    failed: list[str] = []
     for code in codes:
         try:
             records.extend(await scraper.fetch_history(code, start_date=start_date))
         except Exception as exc:
-            raise RuntimeError(f"premium history failed for {code}: {exc}") from exc
+            logger.error(f"premium history failed for {code}: {exc}")
+            failed.append(code)
+    if failed and not records:
+        raise RuntimeError(f"premium history failed for all codes: {failed}")
+    if failed:
+        logger.warning(f"premium history partial failure, skipped: {failed}")
     return records
 
 

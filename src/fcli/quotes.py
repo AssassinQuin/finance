@@ -13,7 +13,7 @@ from datetime import datetime
 
 from fcli.cache import AssetTypeCacheStrategy, CacheABC, CacheStrategyBase, FileCache
 from fcli.config import Settings
-from fcli.http import HttpClient
+from fcli.http import HttpClient, http_client
 from fcli.logger import LogContext
 from fcli.logger import quote_logger as logger
 from fcli.models import Asset, DataKind, Quote
@@ -265,19 +265,18 @@ class SourceRegistry:
 
 
 # ── 模块级单例（替代原 DI 容器装配）──
-_http = HttpClient()
 _settings = Settings()
 quote_service = QuoteService(
     cache=FileCache(),
     config=_settings,
-    http_client=_http,
+    http_client=http_client,
     cache_strategy=AssetTypeCacheStrategy.from_config(_settings),
     registry=SourceRegistry(
         sources=[
-            EastmoneyQuoteSource(http_client=_http),
-            SinaQuoteSource(http_client=_http),
-            Etf88EstimateSource(http_client=_http),
-            FundNavQuoteSource(http_client=_http),
+            EastmoneyQuoteSource(http_client=http_client),
+            SinaQuoteSource(http_client=http_client),
+            Etf88EstimateSource(http_client=http_client),
+            FundNavQuoteSource(http_client=http_client),
         ],
         priority=_settings.quote_priority,
     ),

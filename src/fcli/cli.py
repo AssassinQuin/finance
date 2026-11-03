@@ -175,7 +175,8 @@ async def _backfill_after_add(code: str) -> None:
     try:
         assets = [a for a in await watchlist_service.list_assets() if a.code == code.upper()]
         if assets:
-            result = await history_service.backfill(assets)
+            async with db.session():
+                result = await history_service.backfill(assets)
             n = result.get(code.upper(), 0)
             if n and n > 0:
                 ConsolePresenter.print_info(f"已回填 {code} 历史 {n} 条")
