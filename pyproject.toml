@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-fcli = "fcli.main:app"
+fcli = "fcli.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]

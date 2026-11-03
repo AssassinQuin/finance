@@ -1,10 +1,1 @@
-"""Integration tests for the top-level CLI surface."""
-
-from fcli.main import app
-
-
-def test_top_level_only_exposes_core_commands():
-    """FCLI keeps daily-use commands visible and hides research/maintenance apps."""
-    command_names = [group.name for group in app.registered_groups]
-
-    assert command_names == ["watchlist", "market"]
+"""命令面固化：v6 仅 fcli(默认行情) / watchlist / premium。重复断言在 tests/test_cli.py。"""

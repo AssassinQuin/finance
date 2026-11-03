@@ -1,8 +1,10 @@
-"""Cache implementations - File-based with TTL support."""
+"""Cache implementations - File-based with TTL support + 按类型 TTL 策略."""
 
 import asyncio
 import json
 import time
+from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import Any
 
 from fcli.config import config
@@ -90,9 +92,6 @@ class FileCache(CacheABC):
 
 
 # ── 缓存策略（原 core/cache_strategy.py）──
-
-from abc import ABC, abstractmethod
-from datetime import datetime
 
 
 class CacheStrategyBase(ABC):
