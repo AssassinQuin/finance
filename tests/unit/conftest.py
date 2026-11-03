@@ -9,7 +9,6 @@ from fcli.core.models import (
     Asset,
     AssetMaster,
     AssetType,
-    ExchangeRate,
     FundType,
     Market,
     Quote,
@@ -21,12 +20,10 @@ def mock_presenter():
     """Mock ConsolePresenter for all command tests."""
     with (
         patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
-        patch("fcli.commands.fx.ConsolePresenter") as fx_p,
         patch("fcli.commands.market.ConsolePresenter") as mk_p,
     ):
         yield {
             "watchlist": wl_p,
-            "fx": fx_p,
             "market": mk_p,
         }
 
@@ -50,16 +47,6 @@ def make_sample_quote(code: str = "600519", name: str = "贵州茅台") -> Quote
         update_time=datetime.now(),
         market=Market.CN,
         type=AssetType.STOCK,
-    )
-
-
-def make_sample_exchange_rate(base: str = "USD", quote: str = "CNY", rate: float = 7.25) -> ExchangeRate:
-    return ExchangeRate(
-        base_currency=base,
-        quote_currency=quote,
-        rate=rate,
-        source="test",
-        update_time=datetime.now(),
     )
 
 

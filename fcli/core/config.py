@@ -269,38 +269,6 @@ class FundDataSource(BaseSettings):
     )
 
 
-class ForexDataSource(BaseSettings):
-    """汇率数据源配置"""
-
-    # Frankfurter API
-    frankfurter_base_url: str = Field(default="https://api.frankfurter.app", description="Frankfurter API 基础URL")
-    frankfurter_latest_url: str = Field(default="https://api.frankfurter.app/latest", description="最新汇率API")
-    frankfurter_historical_url: str = Field(default="https://api.frankfurter.app/{date}", description="历史汇率API模板")
-
-    # ExchangeRate API
-    exchangerate_base_url: str = Field(default="https://api.exchangerate.host", description="ExchangeRate API 基础URL")
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-    def get_latest_url(self, base: str, symbols: list[str] | None = None) -> str:
-        """获取最新汇率URL"""
-        url = f"{self.frankfurter_base_url}/latest?from={base}"
-        if symbols:
-            url += f"&to={','.join(symbols)}"
-        return url
-
-    def get_historical_url(self, date: str, base: str, symbols: list[str] | None = None) -> str:
-        """获取历史汇率URL"""
-        url = f"{self.frankfurter_base_url}/{date}?from={base}"
-        if symbols:
-            url += f"&to={','.join(symbols)}"
-        return url
-
-
 class Etf88DataSource(BaseSettings):
     """易天富估算估值源配置（非官方接口）."""
 
@@ -322,7 +290,6 @@ class DataSourceConfig(BaseSettings):
     sina: SinaDataSource = Field(default_factory=SinaDataSource)
     eastmoney: EastmoneyDataSource = Field(default_factory=EastmoneyDataSource)
     fund: FundDataSource = Field(default_factory=FundDataSource)
-    forex: ForexDataSource = Field(default_factory=ForexDataSource)
     etf88: Etf88DataSource = Field(default_factory=Etf88DataSource)
 
     # 数据源优先级
@@ -330,7 +297,6 @@ class DataSourceConfig(BaseSettings):
         default=["eastmoney", "sina", "etf88", "fund_nav"],
         description="行情数据源优先级（股票源 → 估值源 → 净值源）",
     )
-    forex_priority: list[str] = Field(default=["frankfurter", "exchangerate"], description="汇率数据源优先级")
 
     # 降级策略
     fallback_enabled: bool = Field(default=True, description="是否启用数据源降级")
@@ -384,6 +350,5 @@ __all__ = [
     "SinaDataSource",
     "EastmoneyDataSource",
     "FundDataSource",
-    "ForexDataSource",
     "Etf88DataSource",
 ]

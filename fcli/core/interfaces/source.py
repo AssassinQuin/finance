@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, ClassVar
 from ..models.base import DataKind
 
 if TYPE_CHECKING:
-    from ..models import Asset, ExchangeRate, Quote
+    from ..models import Asset, Quote
 
 
 class DataSourceABC(ABC):
@@ -46,16 +46,7 @@ class QuoteSourceABC(DataSourceABC):
         pass
 
 
-class ForexSourceABC(DataSourceABC):
-    """Abstract base class for forex rate sources."""
-
-    @abstractmethod
-    async def fetch_rate(self, base_currency: str, quote_currency: str) -> "ExchangeRate | None":
-        pass
-
-
 __all__ = [
     "DataSourceABC",
-    "ForexSourceABC",
     "QuoteSourceABC",
 ]

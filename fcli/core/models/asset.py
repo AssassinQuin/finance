@@ -36,13 +36,3 @@ class Quote(BaseModel):
     low: float | None = None
     volume: float | None = None
     extra: dict[str, Any] = Field(default_factory=dict)
-
-
-class ExchangeRate(BaseModel):
-    """Exchange rate data."""
-
-    base_currency: str = Field(..., description="Base currency code, e.g., USD")
-    quote_currency: str = Field(..., description="Quote currency code, e.g., CNY")
-    rate: float = Field(..., description="Exchange rate")
-    source: str | None = Field(None, description="Data source")
-    update_time: datetime | None = Field(None, description="Last update time")

@@ -2,7 +2,6 @@
 
 import typer
 
-from .commands.fx import app as fx_app
 from .commands.market import app as market_app
 from .commands.watchlist import app as watchlist_app
 
@@ -31,7 +30,6 @@ def main(ctx: typer.Context):
 
 app.add_typer(watchlist_app, name="watchlist", help="自选管理 (add/rm/ls/clear)")
 app.add_typer(market_app, name="market", help="基金 / 指数市场 (search/detail)")
-app.add_typer(fx_app, name="fx", help="汇率查询 (rate/list)")
 
 if __name__ == "__main__":
     app()

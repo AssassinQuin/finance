@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from ..services.asset_history_service import AssetHistoryService
     from ..services.asset_search_service import AssetSearchService
     from ..services.etf_premium_service import ETFPremiumService
-    from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
     from ..services.quote_service import QuoteService
     from ..services.scrapers.akshare_scraper import AkShareScraper
@@ -47,7 +46,6 @@ class Container:
         self._http_client: HttpClient | None = None
         self._cache_strategy: CacheStrategyBase | None = None
         self._quote_service: QuoteService | None = None
-        self._forex_service: ForexService | None = None
         self._etf_premium_service: ETFPremiumService | None = None
         self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
@@ -113,25 +111,6 @@ class Container:
                 registry=registry,
             )
         return self._quote_service
-
-    @property
-    def forex_service(self) -> ForexService:
-        if self._forex_service is None:
-            from ..services.forex_service import ForexService
-            from ..services.scrapers.exchangerate_source import ExchangeRateSource
-            from ..services.scrapers.frankfurter_source import FrankfurterSource
-
-            sources = [
-                FrankfurterSource(http_client=self.http_client, config=self._config),
-                ExchangeRateSource(http_client=self.http_client, config=self._config),
-            ]
-            self._forex_service = ForexService(
-                sources=sources,
-                cache_backend=self.cache,
-                settings=self._config,
-                client=self.http_client,
-            )
-        return self._forex_service
 
     @property
     def etf_premium_service(self) -> ETFPremiumService:

@@ -9,7 +9,7 @@ from rich.table import Table
 from ..core.code_mapper import code_mapper
 from ..core.container import container
 from ..core.exceptions import AssetNotFoundError
-from ..core.models import Asset, AssetMaster, AssetType, Market, Quote
+from ..core.models import Asset, AssetMaster, AssetType, Quote
 from ..utils.command import run_command
 from ..utils.logger import get_logger
 from ..utils.presenter import ConsolePresenter
@@ -45,9 +45,8 @@ async def _query():
                 ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
                 return
             quotes = await container.quote_service.fetch_all(assets)
-            premium, _fx, _recorded = await asyncio.gather(
+            premium, _recorded = await asyncio.gather(
                 _latest_premiums(assets),
-                _annotate_cny(quotes),
                 _record_history_snapshot(quotes),
             )
             cumret = await _cumulative_returns(assets, quotes)
@@ -102,23 +101,6 @@ async def _base_nav_cached(asset: Asset) -> float | None:
     base = prior[-1]
     await cache.async_set(key, {"nav": base.nav, "date": str(base.date)}, 30 * 86400)
     return base.nav
-
-
-async def _annotate_cny(quotes: list[Quote]) -> bool:
-    """US 资产行情附 CNY 换算价（extra.price_cny，展示层标注）。"""
-    us_quotes = [q for q in quotes if q.market == Market.US]
-    if not us_quotes:
-        return False
-    try:
-        rate = await container.forex_service.get_rate("USD", "CNY")
-    except Exception as e:
-        logger.warning(f"fx rate failed: {e}")
-        return False
-    if not rate:
-        return False
-    for q in us_quotes:
-        q.extra["price_cny"] = round(q.price * rate.rate, 2)
-    return True
 
 
 async def _record_history_snapshot(quotes: list[Quote]) -> int:
