@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,20 @@ async def close() -> None:
     if _conn is not None:
         await _conn.close()
         _conn = None
+
+
+@asynccontextmanager
+async def session(db_path: str | Path | None = None) -> AsyncGenerator[None, None]:
+    """命令级会话：init → 业务 → close。
+
+    aiosqlite 的连接线程非 daemon——不 close 会阻塞进程退出，
+    CLI 的每个 async helper 必须用本上下文管理器包住 DB 访问。
+    """
+    await init(db_path)
+    try:
+        yield
+    finally:
+        await close()
 
 
 def _c() -> aiosqlite.Connection:

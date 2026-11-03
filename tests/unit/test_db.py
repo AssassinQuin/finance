@@ -74,3 +74,18 @@ async def test_without_init_raises():
     db._conn = None
     with pytest.raises(RuntimeError, match="not initialized"):
         await db.fetch_one("SELECT 1")
+
+
+async def test_session_closes_connection(tmp_path: Path):
+    """session() 退出后连接必须关闭（aiosqlite 非 daemon 线程会阻塞进程退出）。"""
+    async with db.session(tmp_path / "e.db"):
+        await db.execute(
+            "INSERT OR REPLACE INTO etf_premium_history (etf_code, trade_date, close_price, nav, premium_rate)"
+            " VALUES (?, ?, ?, ?, ?)",
+            "X",
+            "2026-01-01",
+            1.0,
+            1.0,
+            0.0,
+        )
+    assert db._conn is None  # 退出即关

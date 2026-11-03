@@ -7,6 +7,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from ..core import db
 from ..core.container import container
 from ..core.models import ETFPremiumHistory
 from ..utils.command import run_command
@@ -60,7 +61,7 @@ def history(
 
 
 async def _premium_stats(codes: list[str]) -> dict[str, dict]:
-    async with container.session():
+    async with db.session():
         return await container.etf_premium_service.get_percentile_stats(codes)
 
 
@@ -92,11 +93,9 @@ def _print_premium_stats(stats: dict[str, dict]) -> None:
 
 
 async def _backfill_history(since: date | None) -> dict[str, int]:
-    async with container.session():
+    async with db.session():
         assets = await container.watchlist_service.list_assets()
-        svc = container.asset_history_service
-        await svc._store.ensure_schema()
-        return await svc.backfill(assets, since=since)
+        return await container.asset_history_service.backfill(assets, since=since)
 
 
 def _print_history_summary(result: dict[str, int]) -> None:
@@ -111,7 +110,7 @@ def _print_history_summary(result: dict[str, int]) -> None:
 
 
 async def _update_premium_history(codes: list[str] | None, since: date | None) -> list[ETFPremiumHistory]:
-    async with container.session():
+    async with db.session():
         return await container.etf_premium_service.update_history(codes, start_date=since)
 
 

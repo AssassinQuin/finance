@@ -114,7 +114,7 @@ async def test_etf_premium_service_saves_fetched_history(monkeypatch):
     result = await service.update_history(start_date=date(2026, 10, 23))
 
     assert scraper.called
-    assert store.schema_ensured
+    # v6 SQLite：schema 由 db.init 自动建，service 不再调 ensure_schema
     assert [r.etf_code for r in store.records] == ["159612", "159659"]
     assert result == store.records
 

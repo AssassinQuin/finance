@@ -63,7 +63,6 @@ class ETFPremiumService:
             logger.warning(f"No ETF premium records fetched: {selected_codes}")
             return []
 
-        await self._store.ensure_schema()
         records.sort(key=lambda record: (record.trade_date, record.etf_code))
         self.last_save_succeeded = await self._store.save_history(records)
         if not self.last_save_succeeded:
