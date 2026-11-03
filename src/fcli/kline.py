@@ -3,6 +3,7 @@
 from datetime import date
 
 from fcli.codemap import code_mapper
+from fcli.http import HttpClient
 from fcli.logger import get_logger
 from fcli.models import Asset, ETFPremiumHistory, Market
 from fcli.sources.fund_nav import FundNavQuoteSource
@@ -20,7 +21,7 @@ class ETFPremiumScraper:
     KLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
     TENCENT_KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
 
-    def __init__(self, http_client, fund_nav_source: FundNavQuoteSource):
+    def __init__(self, http_client: HttpClient, fund_nav_source: FundNavQuoteSource):
         self._http_client = http_client
         self._fund_nav_source = fund_nav_source
 
