@@ -25,7 +25,7 @@ class WatchlistService:
 
     def __init__(
         self,
-        storage: StorageABC | None = None,
+        storage: FileStorage | None = None,
         fund_probe: QuoteSourceABC | None = None,
     ):
         self._storage: StorageABC = storage or FileStorage()
