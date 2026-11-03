@@ -115,15 +115,18 @@ class QuotePresenter(BasePresenter):
         *,
         premium: dict[str, float] | None = None,
         cumret: dict[str, float] | None = None,
+        pct: dict[str, dict[str, float | None]] | None = None,
     ):
         """自选行情表（增强版）。
 
         Args:
             premium: 场内 ETF 最新折溢价率（code → %，正=溢价）。
             cumret: 自添加以来累计收益（code → %）。
+            pct: 历史位置百分位（code → {ytd/three_year/five_year: 0-100}）。
         """
         premium = premium or {}
         cumret = cumret or {}
+        pct = pct or {}
         table = Table(box=box.SIMPLE, header_style="bold cyan")
         table.add_column("#", justify="center", style="dim", width=2)
         table.add_column("代码", justify="left", style="green", min_width=6, no_wrap=True)
@@ -133,6 +136,9 @@ class QuotePresenter(BasePresenter):
         table.add_column("振幅", justify="right", style="dim")
         table.add_column("累计", justify="right")
         table.add_column("溢价", justify="right")
+        table.add_column("今年", justify="right", style="dim")
+        table.add_column("3年", justify="right", style="dim")
+        table.add_column("5年", justify="right", style="dim")
         table.add_column("时间", justify="right", style="dim")
         table.add_column("状态", justify="center")
 
@@ -162,6 +168,16 @@ class QuotePresenter(BasePresenter):
             cum = cumret.get(quote.code)
             cum_str = f"{cum:+.2f}%" if cum is not None else "-"
 
+            # 历史位置百分位（今年/3年/5年，色带：≥80 红 / ≥60 黄 / 其余绿）
+            pct_w = pct.get(quote.code, {})
+
+            def _pct_fmt(key: str) -> str:
+                v = pct_w.get(key)
+                if v is None:
+                    return "-"
+                style = "red" if v >= 80 else ("yellow" if v >= 60 else "green")
+                return f"[{style}]{v:.0f}[/{style}]"
+
             # 偏离（估值行，etf88 溯源）/ 溢价（场内 ETF）
             extra = quote.extra or {}
             if quote.data_kind is DataKind.ESTIMATE and extra.get("deviation") not in (None, "", "---"):
@@ -185,6 +201,9 @@ class QuotePresenter(BasePresenter):
                 day_range,
                 cum_str,
                 spread_str,
+                _pct_fmt("ytd"),
+                _pct_fmt("three_year"),
+                _pct_fmt("five_year"),
                 quote.update_time.strftime("%H:%M"),
                 f"[{status_style}]{status_text}[/{status_style}]",
             )

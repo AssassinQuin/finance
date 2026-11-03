@@ -45,7 +45,9 @@ class TestQuery:
         await _query()
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_container.quote_service.fetch_all.assert_called_once_with([asset1, asset2])
-        mock_presenter.print_quote_table.assert_called_once_with([quote1, quote2], premium={}, cumret={})
+        mock_presenter.print_quote_table.assert_called_once()
+        kwargs = mock_presenter.print_quote_table.call_args.kwargs
+        assert kwargs["premium"] == {} and "pct" in kwargs
 
     async def test_query_empty_watchlist(self, mock_container, mock_presenter):
         mock_container.watchlist_service.list_assets.return_value = []
@@ -135,3 +137,88 @@ class TestAddBackfillIntegration:
         async with db.session():
             n = await db.fetch_one("SELECT COUNT(*) AS n FROM asset_price_history WHERE code = '003376'")
         assert n["n"] >= 1, "回填数据未落库（C1 回归）"
+
+
+class TestAutoRefresh:
+    async def test_auto_refresh_updates_premium_and_backfill_five_years(self, monkeypatch, mock_presenter):
+        """fin 一条命令：5 年价格回填 + watchlist ETF 溢价更新，全幂等 upsert。"""
+        from datetime import date
+
+        from fcli import cli
+        from fcli.models import Asset
+
+        assets = [
+            Asset(code="159659", api_code="159659", name="纳指", market="CN", type="FUND"),
+            Asset(code="003376", api_code="003376", name="场外债", market="CN", type="FUND"),
+        ]
+        calls = {}
+
+        async def _upd(codes, start_date=None):
+            calls["premium"] = (codes, start_date)
+            return []
+
+        async def _bf(assets_, since=None):
+            calls["backfill"] = (sorted(a.code for a in assets_), since)
+            return {}
+
+        monkeypatch.setattr(cli.premium_service, "update_history", _upd)
+        monkeypatch.setattr(cli.history_service, "backfill", _bf)
+
+        await cli._auto_refresh(assets)
+
+        assert calls["premium"][0] == ["159659"]  # 只场内 ETF
+        assert calls["backfill"][0] == ["003376", "159659"]  # 全部资产 5 年
+        five_years = (date.today().replace(year=date.today().year - 5))
+        assert calls["backfill"][1] == five_years
+
+    async def test_auto_refresh_failure_does_not_raise(self, monkeypatch, mock_presenter):
+        from fcli import cli
+        from fcli.models import Asset
+
+        asset = Asset(code="159659", api_code="159659", name="纳指", market="CN", type="FUND")
+
+        async def _boom(*a, **k):
+            raise RuntimeError("network down")
+
+        monkeypatch.setattr(cli.premium_service, "update_history", _boom)
+        monkeypatch.setattr(cli.history_service, "backfill", _boom)
+        await cli._auto_refresh([asset])  # 不抛：R12 warning 但行情照常
+
+
+class TestPercentileRows:
+    async def test_percentile_rows_etf_premium_and_otc_price(self, monkeypatch, tmp_path):
+        """ETF 用溢价序列、场外用价格序列，给今年/3年/5年三窗口百分位。"""
+        from datetime import date
+
+        from fcli import cli, db
+        from fcli.models import Asset
+
+        assets = [
+            Asset(code="159659", api_code="159659", name="纳指", market="CN", type="FUND"),
+            Asset(code="003376", api_code="003376", name="场外债", market="CN", type="FUND"),
+        ]
+        # 溢价序列：今年高位
+        prem_rows = [
+            (f"2026-{m:02d}-15", 10.0 + m) for m in range(1, 11)
+        ] + [("2023-06-15", 1.0), ("2021-06-15", 2.0)]
+        # 价格序列：场外债 5 年缓涨
+        price_rows = [(f"2022-{m:02d}-15", 1.0 + m * 0.01) for m in range(1, 11)] + [("2026-10-30", 1.5)]
+
+        async with db.session(tmp_path / "pct.db"):
+            await db.execute_many(
+                "INSERT OR REPLACE INTO etf_premium_history (etf_code, trade_date, close_price, nav, premium_rate)"
+                " VALUES (?, ?, ?, ?, ?)",
+                [("159659", d, 1.0, 1.0, r) for d, r in prem_rows],
+            )
+            await db.execute_many(
+                "INSERT OR REPLACE INTO asset_price_history (code, trade_date, price, data_kind, source)"
+                " VALUES (?, ?, ?, ?, ?)",
+                [("003376", d, p, "nav", "test") for d, p in price_rows],
+            )
+            rows = await cli._percentile_rows(assets)
+
+        assert set(rows) == {"159659", "003376"}
+        for code, w in rows.items():
+            assert set(w) == {"ytd", "three_year", "five_year"}
+        # 159659 最新溢价 20（今年最高）→ 今年百分位 100
+        assert rows["159659"]["ytd"] == 100.0

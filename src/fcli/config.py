@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     """全部配置。默认值即可用；.env / 环境变量按 FCLI_<field> 覆盖。"""
 
     # ── 日志与路径 ─────────────────────────────────────────────
-    log_level: str = Field(default="INFO")
+    log_level: str = Field(default="WARNING")
     data_dir: Path = Field(default=Path.home() / ".fcli")  # watchlist.json / cache.json
     db_path: Path | None = Field(default=None)  # None → data_dir / "fcli.db"
 

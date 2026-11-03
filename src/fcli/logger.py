@@ -4,7 +4,7 @@
 StructuredLogger 保留为门面（info/warning/error/debug/exception/timed 签名不变，
 全部调用点零改动），内部只做 LogContext → message 尾部 key=value 渲染。
 
-级别优先级：FCLI_LOG_LEVEL 环境变量 > Settings.log_level > INFO。
+级别优先级：FCLI_LOG_LEVEL 环境变量 > Settings.log_level > WARNING（CLI 默认安静，INFO 不刷屏）。
 """
 
 import logging
@@ -65,15 +65,16 @@ class LogContext:
 
 
 def _resolve_level() -> int:
+    """默认 WARNING（CLI 输出安静）；FCLI_LOG_LEVEL=INFO/DEBUG 可开诊断日志。"""
     level_str = os.environ.get("FCLI_LOG_LEVEL", "").upper()
     if not level_str:
         try:
-            from core.config import config
+            from fcli.config import config
 
             level_str = config.log_level.upper()
         except Exception:
-            level_str = "INFO"
-    return getattr(logging, level_str, logging.INFO)
+            level_str = "WARNING"
+    return getattr(logging, level_str, logging.WARNING)
 
 
 def configure_logging() -> None:

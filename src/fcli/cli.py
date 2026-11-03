@@ -56,8 +56,11 @@ async def _query():
                 _latest_premiums(assets),
                 _record_history_snapshot(quotes),
             )
+        await _auto_refresh(assets)
+        async with db.session():
+            pct = await _percentile_rows(assets)
         cumret = await _cumulative_returns(assets, quotes)
-    ConsolePresenter.print_quote_table(quotes, premium=premium, cumret=cumret)
+    ConsolePresenter.print_quote_table(quotes, premium=premium, cumret=cumret, pct=pct)
 
 
 async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
@@ -71,6 +74,60 @@ async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
     except Exception as e:  # 增强列失败不阻塞主行情
         logger.warning(f"premium lookup failed: {e}")
         return {}
+
+
+async def _auto_refresh(assets: list[Asset]) -> None:
+    """fin 一条命令的全量自愈：watchlist ETF 溢价 5 年更新 + 全资产 5 年价格回填。
+
+    全部 upsert 幂等（重复跑只补新日期）；单步失败 warning 不阻塞行情（R12）。
+    """
+    from datetime import date as _date
+
+    five_years_ago = _date.today().replace(year=_date.today().year - 5)
+    etf_codes = [a.code for a in assets if a.type == AssetType.FUND and code_mapper.is_likely_listed(a.code)]
+    try:
+        if etf_codes:
+            async with db.session():
+                await premium_service.update_history(etf_codes, start_date=five_years_ago)
+    except Exception as e:
+        logger.warning(f"auto premium refresh failed: {e}")
+    try:
+        async with db.session():
+            await history_service.backfill(assets, since=five_years_ago)
+    except Exception as e:
+        logger.warning(f"auto history backfill failed: {e}")
+
+
+async def _percentile_rows(assets: list[Asset]) -> dict[str, dict[str, float | None]]:
+    """每只资产的三窗口百分位（今年/近3年/近5年，CDF 语义）。
+
+    场内 ETF 用溢价率序列，其余资产用价格/净值序列——"当前在历史的位置"。
+    """
+    from datetime import date as _date
+
+    from fcli.premium import percentile_rank
+
+    today = _date.today()
+    ytd = _date(today.year, 1, 1)
+    three_year = _date(today.year - 3, today.month, today.day)
+    five_year = _date(today.year - 5, today.month, today.day)
+
+    windows = {"ytd": ytd, "three_year": three_year, "five_year": five_year}
+    out: dict[str, dict[str, float | None]] = {}
+    for asset in assets:
+        if asset.type == AssetType.FUND and code_mapper.is_likely_listed(asset.code):
+            recs = await premium_service._store.get_history([asset.code], limit=20000)
+            series = [(r.trade_date, r.premium_rate) for r in recs]
+        else:
+            points = await history_service._store.get_history(asset.code)
+            series = [(p.trade_date, p.price) for p in points]
+        if not series:
+            continue
+        latest_d, latest_v = max(series, key=lambda t: t[0])
+        out[asset.code] = {
+            name: percentile_rank(latest_v, [v for d, v in series if d >= start]) for name, start in windows.items()
+        }
+    return out
 
 
 async def _record_history_snapshot(quotes: list[Quote]) -> int:
