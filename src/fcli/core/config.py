@@ -1,54 +1,57 @@
-"""FCLI 配置模块
+"""FCLI 配置（v6：单类平铺，无嵌套配置类）。
 
-配置来源: .env 文件 + 环境变量
-所有默认值硬编码在 Field(default=...) 中。
-
-环境变量命名规则:
-  FCLI__{SECTION}__{FIELD}  (使用双下划线分隔)
-  例如: FCLI__DB__HOST=127.0.0.1
+配置来源: .env 文件 + 环境变量（FCLI_ 前缀）。
+数据源 URL 不进配置——直接写在各源文件内的常量（单用户工具，改源=改代码）。
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
 
-from pydantic import AliasChoices, Field
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# ============================================================
-# 项目目录和配置文件路径（固定使用项目目录）
-# ============================================================
-
-# 项目根目录 (src/fcli/core/config.py → parents[3] = 项目根)
 PACKAGE_ROOT = Path(__file__).resolve().parents[3]
-
-# 配置文件路径（始终使用项目目录）
 PROJECT_ENV_PATH = str(PACKAGE_ROOT / ".env")
 
 
-# ============================================================
-# 各模块配置类
-# ============================================================
+class Settings(BaseSettings):
+    """全部配置。默认值即可用；.env / 环境变量按 FCLI_<field> 覆盖。"""
 
+    # ── 日志与路径 ─────────────────────────────────────────────
+    log_level: str = Field(default="INFO")
+    data_dir: Path = Field(default=Path.home() / ".fcli")  # watchlist.json / cache.json
+    db_path: Path | None = Field(default=None)  # None → data_dir / "fcli.db"
 
-class DatabaseSettings(BaseSettings):
-    """PostgreSQL database configuration."""
+    # ── HTTP ──────────────────────────────────────────────────
+    http_timeout: int = Field(default=30)
+    http_max_retries: int = Field(default=3)
+    http_retry_delay: float = Field(default=0.5)
+    http_max_connections: int = Field(default=20)
+    http_max_per_host: int = Field(default=10)
+    http_max_concurrent: int = Field(default=10)
+    http_user_agent: str = Field(default="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) fcli/6")
+    proxy_enabled: bool = Field(default=False)
+    proxy_http: str = Field(default="")
+    proxy_https: str = Field(default="")
 
-    host: str = "127.0.0.1"
-    port: int = 5432
-    user: str = "postgres"
-    password: str = ""
-    database: str = "fcli"
-    pool_min: int = 2
-    pool_max: int = 10
+    # ── 缓存 TTL（秒，按资产类型 × 交易时段）─────────────────────
+    stock_trading_ttl: int = Field(default=30)
+    stock_non_trading_ttl: int = Field(default=300)
+    fund_trading_ttl: int = Field(default=60)
+    fund_non_trading_ttl: int = Field(default=300)
+    index_trading_ttl: int = Field(default=30)
+    index_non_trading_ttl: int = Field(default=300)
+    default_ttl: int = Field(default=3600)
 
-    model_config = SettingsConfigDict(env_file=PROJECT_ENV_PATH, env_file_encoding="utf-8", extra="ignore")
+    # ── 行情源 ────────────────────────────────────────────────
+    quote_priority: list[str] = Field(
+        default=["eastmoney", "sina", "etf88", "fund_nav"],
+        description="行情源优先级（股票源 → 估值源 → 净值源）",
+    )
+    fallback_enabled: bool = Field(default=True, description="单源失败后是否降级到下一源")
 
-
-class TradingHoursSettings(BaseSettings):
-    """交易时间配置"""
-
+    # ── 交易时段（HH:MM，当地市场时间）───────────────────────────
     cn_morning_start: str = Field(default="09:30")
     cn_morning_end: str = Field(default="11:30")
     cn_afternoon_start: str = Field(default="13:00")
@@ -63,292 +66,13 @@ class TradingHoursSettings(BaseSettings):
     us_regular_end: str = Field(default="04:00")
 
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class CacheSettings(BaseSettings):
-    """缓存配置"""
-
-    default_ttl: int = Field(default=300)
-    search_ttl: int = Field(default=86400)
-    stock_trading_ttl: int = Field(default=30)
-    stock_non_trading_ttl: int = Field(default=300)
-    fund_trading_ttl: int = Field(default=60)
-    fund_non_trading_ttl: int = Field(default=300)
-    index_trading_ttl: int = Field(default=30)
-    index_non_trading_ttl: int = Field(default=300)
-    forex_ttl: int = Field(default=3600)
-    bond_ttl: int = Field(default=7200)
-    gold_ttl: int = Field(default=86400)
-    quote_short_ttl: int = Field(default=300)
-    quote_medium_ttl: int = Field(default=600)
-    quote_long_ttl: int = Field(default=3600)
-    quote_history_days: int = Field(default=30)
-    key_prefix: str = Field(default="fcli:")
-    pg_cleanup_interval: int = Field(default=300)
-    pg_health_check_interval: int = Field(default=60)
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class HttpSettings(BaseSettings):
-    """HTTP 请求配置"""
-
-    total_timeout: int = Field(default=30)
-    connect_timeout: int = Field(default=10)
-    max_retries: int = Field(default=3)
-    retry_delay: float = Field(default=1.0)
-    max_concurrent: int = Field(default=10)
-    max_connections: int = Field(default=100)
-    max_per_host: int = Field(default=10)
-    user_agent: str = Field(
-        default="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    )
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class DisplaySettings(BaseSettings):
-    """展示层配置"""
-
-    market_map: dict = Field(
-        default={
-            "CN": "沪深",
-            "HK": "港股",
-            "US": "美股",
-            "FUND": "基金",
-            "GLOBAL": "全球",
-            "FOREX": "外汇",
-            "BOND": "债券",
-        }
-    )
-    type_map: dict = Field(
-        default={"STOCK": "股票", "FUND": "基金", "INDEX": "指数", "FOREX": "外汇", "BOND": "债券", "GOLD": "黄金"}
-    )
-    type_color: dict = Field(
-        default={
-            "STOCK": "yellow",
-            "FUND": "magenta",
-            "INDEX": "blue",
-            "FOREX": "cyan",
-            "BOND": "white",
-            "GOLD": "gold3",
-        }
-    )
-
-    model_config = SettingsConfigDict(env_file=PROJECT_ENV_PATH, env_file_encoding="utf-8", extra="ignore")
-
-
-class ProxySettings(BaseSettings):
-    """代理配置"""
-
-    http: str | None = Field(default=None)
-    https: str | None = Field(default=None)
-    enabled: bool | None = Field(default=None)
-
-    model_config = SettingsConfigDict(env_file=PROJECT_ENV_PATH, env_file_encoding="utf-8", extra="ignore")
-
-
-class ApiKeySettings(BaseSettings):
-    """API密钥配置
-
-    支持两种 env 写法（validation_alias 任一即可）：
-      - 约定式：FRED_API_KEY / IMF_PRIMARY_API_KEY / IMF_SECONDARY_API_KEY
-      - 短式：  FRED / IMF_PRIMARY / IMF_SECONDARY
-    """
-
-    fred: str | None = Field(default=None, validation_alias=AliasChoices("FRED_API_KEY", "FRED"))
-    imf_primary: str | None = Field(default=None, validation_alias=AliasChoices("IMF_PRIMARY_API_KEY", "IMF_PRIMARY"))
-    imf_secondary: str | None = Field(
-        default=None, validation_alias=AliasChoices("IMF_SECONDARY_API_KEY", "IMF_SECONDARY")
-    )
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-# ============================================================
-# 数据源详细配置类
-# ============================================================
-
-
-class SinaDataSource(BaseSettings):
-    """新浪数据源配置"""
-
-    # 行情API
-    cn_quote_url: str = Field(default="https://hq.sinajs.cn/list={code}", description="A股行情URL模板")
-    hk_quote_url: str = Field(default="https://hq.sinajs.cn/list={code}", description="港股行情URL模板")
-    us_quote_url: str = Field(default="https://hq.sinajs.cn/list={code}", description="美股行情URL模板")
-    global_quote_url: str = Field(default="https://hq.sinajs.cn/list={code}", description="全球指数URL模板")
-
-    # 代码前缀
-    cn_sh_prefix: str = Field(default="sh", description="上海交易所前缀")
-    cn_sz_prefix: str = Field(default="sz", description="深圳交易所前缀")
-    hk_prefix: str = Field(default="rt_hk", description="港股前缀")
-    us_prefix: str = Field(default="gb_", description="美股前缀")
-
-    referer: str = Field(default="https://finance.sina.com.cn", description="Sina Referer header")
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class EastmoneyDataSource(BaseSettings):
-    """东方财富数据源配置"""
-
-    # 行情API
-    quote_api_url: str = Field(default="https://push2.eastmoney.com/api/qt/stock/get", description="单只股票行情API")
-    batch_quote_url: str = Field(default="https://push2.eastmoney.com/api/qt/ulist.np/get", description="批量行情API")
-    global_batch_url: str = Field(
-        default="https://push2.eastmoney.com/api/qt/ulist.np/get", description="全球指数批量API"
-    )
-
-    # 市场代码映射
-    cn_sh_market_code: int = Field(default=1, description="上海市场代码")
-    cn_sz_market_code: int = Field(default=0, description="深圳市场代码")
-    hk_market_code: int = Field(default=116, description="港股市场代码")
-    us_market_code: int = Field(default=105, description="美股市场代码")
-    global_market_code: int = Field(default=100, description="全球市场代码")
-
-    SINGLE_FIELDS: ClassVar[str] = "f43,f44,f45,f46,f47,f48,f57,f58,f60,f107"
-    BATCH_FIELDS: ClassVar[str] = "f1,f2,f3,f4,f12,f14,f15,f16,f17,f18,f43,f47,f48"
-    PRICE_DIVISOR: ClassVar[int] = 100
-
-    F_SINGLE_PRICE: ClassVar[str] = "f43"
-    F_SINGLE_PREV_CLOSE: ClassVar[str] = "f60"
-    F_SINGLE_HIGH: ClassVar[str] = "f44"
-    F_SINGLE_LOW: ClassVar[str] = "f45"
-    F_SINGLE_VOLUME: ClassVar[str] = "f47"
-
-    F_BATCH_CODE: ClassVar[str] = "f12"
-    F_BATCH_NAME: ClassVar[str] = "f14"
-    F_BATCH_PRICE: ClassVar[str] = "f2"
-    F_BATCH_CHANGE: ClassVar[str] = "f3"
-    F_BATCH_HIGH: ClassVar[str] = "f17"
-    F_BATCH_LOW: ClassVar[str] = "f18"
-    F_BATCH_VOLUME: ClassVar[str] = "f47"
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class FundDataSource(BaseSettings):
-    """基金数据源配置"""
-
-    # 天天基金
-    detail_api_url: str = Field(default="https://fund.eastmoney.com/pingzxinfo_{code}.html", description="基金详情页")
-    nav_api_url: str = Field(
-        default="https://fund.eastmoney.com/pingzhongdata/{code}.js",
-        description="基金单位净值数据(fundgz 估值下架后的净值源)",
-    )
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class Etf88DataSource(BaseSettings):
-    """易天富估算估值源配置（非官方接口）."""
-
-    guzhi_url: str = Field(
-        default="https://www.etf88.com/fundcode/getfundguzhi",
-        description="易天富基金估算估值接口",
-    )
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-class DataSourceConfig(BaseSettings):
-    """统一数据源配置"""
-
-    sina: SinaDataSource = Field(default_factory=SinaDataSource)
-    eastmoney: EastmoneyDataSource = Field(default_factory=EastmoneyDataSource)
-    fund: FundDataSource = Field(default_factory=FundDataSource)
-    etf88: Etf88DataSource = Field(default_factory=Etf88DataSource)
-
-    # 数据源优先级
-    quote_priority: list[str] = Field(
-        default=["eastmoney", "sina", "etf88", "fund_nav"],
-        description="行情数据源优先级（股票源 → 估值源 → 净值源）",
-    )
-
-    # 降级策略
-    fallback_enabled: bool = Field(default=True, description="是否启用数据源降级")
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
-# ============================================================
-# 主配置类
-# ============================================================
-
-
-class Settings(BaseSettings):
-    log_level: str = Field(default="INFO", description="Logging level: DEBUG/INFO/WARNING/ERROR")
-    data_dir: Path = Field(default=PACKAGE_ROOT / "data")
-    db: DatabaseSettings = Field(default_factory=DatabaseSettings)
-    cache: CacheSettings = Field(default_factory=CacheSettings)
-    trading_hours: TradingHoursSettings = Field(default_factory=TradingHoursSettings)
-    proxy: ProxySettings = Field(default_factory=ProxySettings)
-    api: ApiKeySettings = Field(default_factory=ApiKeySettings)
-    datasource: DataSourceConfig = Field(default_factory=DataSourceConfig)
-    http: HttpSettings = Field(default_factory=HttpSettings)
-    display: DisplaySettings = Field(default_factory=DisplaySettings)
-
-    model_config = SettingsConfigDict(
         env_prefix="FCLI_",
         env_file=PROJECT_ENV_PATH,
         env_file_encoding="utf-8",
         extra="ignore",
-        env_nested_delimiter="__",
     )
 
 
-# ============================================================
-# 初始化配置
-# ============================================================
-
 config = Settings()
 
-
-__all__ = [
-    "config",
-    "Settings",
-    "PACKAGE_ROOT",
-    "PROJECT_ENV_PATH",
-    "DataSourceConfig",
-    "SinaDataSource",
-    "EastmoneyDataSource",
-    "FundDataSource",
-    "Etf88DataSource",
-]
+__all__ = ["Settings", "config", "PACKAGE_ROOT", "PROJECT_ENV_PATH"]

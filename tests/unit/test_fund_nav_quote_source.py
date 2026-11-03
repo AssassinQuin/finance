@@ -25,7 +25,7 @@ def _make_source(fetch_return) -> tuple[FundNavQuoteSource, MagicMock]:
     settings.datasource.fund.nav_api_url = "https://fund.eastmoney.com/pingzhongdata/{code}.js"
     http_client = MagicMock()
     http_client.fetch = AsyncMock(return_value=fetch_return)
-    return FundNavQuoteSource(http_client=http_client, config=settings), http_client
+    return FundNavQuoteSource(http_client=http_client), http_client
 
 
 def _fund_asset(code: str = "003376") -> Asset:
@@ -69,7 +69,7 @@ class TestFundNavFetchAllErrorLogging:
         settings.datasource.fund.nav_api_url = "https://fund.eastmoney.com/pingzhongdata/{code}.js"
         http_client = MagicMock()
         http_client.fetch = AsyncMock(side_effect=[PINGZHONGDATA_OK, RuntimeError("net error")])
-        src = FundNavQuoteSource(http_client=http_client, config=settings)
+        src = FundNavQuoteSource(http_client=http_client)
 
         with caplog.at_level(logging.WARNING):
             quotes = await src.fetch_all([_fund_asset("003376"), _fund_asset("161725")])

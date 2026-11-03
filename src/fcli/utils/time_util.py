@@ -66,27 +66,25 @@ def is_trading_hours(market: Market, check_time: datetime | None = None) -> bool
     if weekday >= 5:
         return False
 
-    th = config.trading_hours
-
     if market == Market.CN:
-        morning_start = _parse_time(th.cn_morning_start)
-        morning_end = _parse_time(th.cn_morning_end)
-        afternoon_start = _parse_time(th.cn_afternoon_start)
-        afternoon_end = _parse_time(th.cn_afternoon_end)
+        morning_start = _parse_time(config.cn_morning_start)
+        morning_end = _parse_time(config.cn_morning_end)
+        afternoon_start = _parse_time(config.cn_afternoon_start)
+        afternoon_end = _parse_time(config.cn_afternoon_end)
 
         return (morning_start <= current_time <= morning_end) or (afternoon_start <= current_time <= afternoon_end)
 
     elif market == Market.HK:
-        morning_start = _parse_time(th.hk_morning_start)
-        morning_end = _parse_time(th.hk_morning_end)
-        afternoon_start = _parse_time(th.hk_afternoon_start)
-        afternoon_end = _parse_time(th.hk_afternoon_end)
+        morning_start = _parse_time(config.hk_morning_start)
+        morning_end = _parse_time(config.hk_morning_end)
+        afternoon_start = _parse_time(config.hk_afternoon_start)
+        afternoon_end = _parse_time(config.hk_afternoon_end)
 
         return (morning_start <= current_time <= morning_end) or (afternoon_start <= current_time <= afternoon_end)
 
     elif market == Market.US:
-        start = _parse_time(th.us_pre_market_start)
-        end = _parse_time(th.us_pre_market_end)
+        start = _parse_time(config.us_pre_market_start)
+        end = _parse_time(config.us_pre_market_end)
 
         if start > end:
             return current_time >= start or current_time <= end

@@ -85,12 +85,12 @@ class Container:
             fund_source = self.fund_nav_source
             registry = SourceRegistry(
                 sources=[
-                    EastmoneyQuoteSource(http_client=self.http_client, config=self._config),
-                    SinaQuoteSource(http_client=self.http_client, config=self._config),
-                    Etf88EstimateSource(http_client=self.http_client, config=self._config),
+                    EastmoneyQuoteSource(http_client=self.http_client),
+                    SinaQuoteSource(http_client=self.http_client),
+                    Etf88EstimateSource(http_client=self.http_client),
                     fund_source,
                 ],
-                priority=self._config.datasource.quote_priority,
+                priority=self._config.quote_priority,
             )
             self._quote_service = QuoteService(
                 cache=self.cache,
@@ -124,10 +124,7 @@ class Container:
             from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
             from ..services.watchlist_service import WatchlistService
 
-            fund_probe = FundNavQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
+            fund_probe = FundNavQuoteSource(http_client=self.http_client)
             self._watchlist_service = WatchlistService(
                 storage=self.storage,
                 fund_probe=fund_probe,
@@ -140,10 +137,7 @@ class Container:
         if self._fund_nav_source is None:
             from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
 
-            self._fund_nav_source = FundNavQuoteSource(
-                http_client=self.http_client,
-                config=self._config,
-            )
+            self._fund_nav_source = FundNavQuoteSource(http_client=self.http_client)
         return self._fund_nav_source
 
     @property

@@ -46,19 +46,19 @@ class HttpClient:
     async def get_session(self) -> aiohttp.ClientSession:
         if self.session is None or self.session.closed:
             headers = {
-                "User-Agent": config.http.user_agent,
+                "User-Agent": config.http_user_agent,
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "en-US,en;q=0.5",
             }
             connector = aiohttp.TCPConnector(
                 ssl=False,
-                limit=config.http.max_connections,
-                limit_per_host=config.http.max_per_host,
+                limit=config.http_max_connections,
+                limit_per_host=config.http_max_per_host,
             )
             self.session = aiohttp.ClientSession(
                 connector=connector,
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=config.http.total_timeout or 30),
+                timeout=aiohttp.ClientTimeout(total=config.http_timeout or 30),
             )
         return self.session
 
@@ -75,7 +75,7 @@ class HttpClient:
         timeout: float | None = None,
     ) -> Any:
         if self._semaphore is None:
-            self._semaphore = asyncio.Semaphore(config.http.max_concurrent or 10)
+            self._semaphore = asyncio.Semaphore(config.http_max_concurrent or 10)
 
         async with self._semaphore:
             return await self._fetch_internal(
@@ -96,16 +96,16 @@ class HttpClient:
     ) -> Any:
         session = await self.get_session()
 
-        max_retries = config.http.max_retries or 1
-        retry_delay = config.http.retry_delay or 0.5
-        total_timeout = timeout if timeout is not None else (config.http.total_timeout or 30)
+        max_retries = config.http_max_retries or 1
+        retry_delay = config.http_retry_delay or 0.5
+        total_timeout = timeout if timeout is not None else (config.http_timeout or 30)
 
         proxy = None
-        if use_proxy and config.proxy.enabled:
+        if use_proxy and config.proxy_enabled:
             if url.startswith("https://"):
-                proxy = config.proxy.https or config.proxy.http
+                proxy = config.proxy_https or config.proxy_http
             else:
-                proxy = config.proxy.http
+                proxy = config.proxy_http
 
             if proxy:
                 logger.debug(f"Using proxy: {proxy}")

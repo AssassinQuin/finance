@@ -11,7 +11,6 @@ strategy_type_name=溯源元数据。盘中未公布字段值为字符串 "---"�
 import asyncio
 from datetime import date, datetime
 
-from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
 from ...core.models import Asset, AssetType, DataKind, Quote
 from ...infra.http_client import HttpClient
@@ -36,14 +35,16 @@ def _parse_float(value) -> float | None:
         return None
 
 
+GUZHI_URL = "https://www.etf88.com/fundcode/getfundguzhi"
+
+
 class Etf88EstimateSource(QuoteSourceABC):
     """易天富估算估值源（场外基金盘中估算，data_kind=ESTIMATE）。"""
 
     data_kinds = {DataKind.ESTIMATE}
 
-    def __init__(self, http_client: HttpClient, config: Settings):
+    def __init__(self, http_client: HttpClient):
         self._http_client = http_client
-        self._config = config
 
     @property
     def name(self) -> str:
@@ -53,7 +54,7 @@ class Etf88EstimateSource(QuoteSourceABC):
         return asset.type == AssetType.FUND
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
-        url = self._config.datasource.etf88.guzhi_url
+        url = GUZHI_URL
         data = await self._http_client.fetch(url, params={"fundcode": asset.code})
 
         if not isinstance(data, dict) or data.get("successcode") != 1:

@@ -1,23 +1,25 @@
 from rich.console import Console
 
-from ..core.config import config
-
 console = Console()
 
 
-class BasePresenter:
-    _display_cache: dict[str, dict[str, str]] | None = None
+MARKET_MAP = {"CN": "沪深", "HK": "港股", "US": "美股", "GLOBAL": "全球"}
+TYPE_MAP = {
+    "STOCK": "股票",
+    "FUND": "基金",
+    "INDEX": "指数",
+    "FOREX": "外汇",
+    "BOND": "债券",
+    "GOLD": "黄金",
+    "ETF": "ETF",
+}
+TYPE_COLOR = {"STOCK": "green", "FUND": "yellow", "INDEX": "blue", "GOLD": "gold3"}
 
+
+class BasePresenter:
     @classmethod
     def _get_display_maps(cls) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
-        if cls._display_cache is None:
-            d = config.display
-            cls._display_cache = {
-                "market": d.market_map if d.market_map else {},
-                "type": d.type_map if d.type_map else {},
-                "color": d.type_color if d.type_color else {},
-            }
-        return cls._display_cache["market"], cls._display_cache["type"], cls._display_cache["color"]
+        return MARKET_MAP, TYPE_MAP, TYPE_COLOR
 
     @staticmethod
     def _get_market_display(market_value: str) -> str:

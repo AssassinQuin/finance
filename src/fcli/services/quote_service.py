@@ -106,7 +106,7 @@ class QuoteService:
                 quote = await source.fetch_single(asset)
             except Exception as e:
                 logger.warning(f"Source {source.name} failed for {asset.code}: {e}")
-                if not self._config.datasource.fallback_enabled:
+                if not self._config.fallback_enabled:
                     raise
                 continue
             if quote is None or not source.validate(quote):
@@ -134,7 +134,7 @@ class QuoteService:
             except Exception as e:
                 # 已取结果必须保留：记 error 并返回部分数据，不因单源异常丢整组
                 logger.error(f"Source {source.name} batch failed ({[a.code for a in pending]}): {e}")
-                if not self._config.datasource.fallback_enabled:
+                if not self._config.fallback_enabled:
                     return fetched
                 continue
 

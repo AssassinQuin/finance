@@ -3,7 +3,6 @@
 import asyncio
 
 from ...core.code_mapper import code_mapper
-from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
 from ...core.models import Asset, AssetType, Quote
 from ...core.models.base import Market
@@ -12,13 +11,23 @@ from ...utils.calc import calc_change_percent
 from ...utils.logger import quote_logger as logger
 from ...utils.time_util import utcnow
 
+# ── 东财接口常量（v6：URL/字段不再进配置）──
+QUOTE_API_URL = "https://push2.eastmoney.com/api/qt/stock/get"
+BATCH_QUOTE_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get"
+SINGLE_FIELDS = "f43,f44,f45,f46,f47,f48,f57,f58,f60,f107"
+BATCH_FIELDS = "f1,f2,f3,f4,f12,f14,f15,f16,f17,f18,f43,f47,f48"
+PRICE_DIVISOR = 100
+F_SINGLE_PRICE, F_SINGLE_PREV_CLOSE = "f43", "f60"
+F_SINGLE_HIGH, F_SINGLE_LOW, F_SINGLE_VOLUME = "f44", "f45", "f47"
+F_BATCH_CODE, F_BATCH_NAME, F_BATCH_PRICE, F_BATCH_CHANGE = "f12", "f14", "f2", "f3"
+F_BATCH_HIGH, F_BATCH_LOW, F_BATCH_VOLUME = "f17", "f18", "f47"
+
 
 class EastmoneyQuoteSource(QuoteSourceABC):
     """东方财富行情数据源"""
 
-    def __init__(self, http_client: HttpClient, config: Settings):
+    def __init__(self, http_client: HttpClient):
         self._http_client = http_client
-        self._config = config
 
     @property
     def name(self) -> str:
@@ -35,11 +44,10 @@ class EastmoneyQuoteSource(QuoteSourceABC):
         if not secid:
             return None
 
-        em = self._config.datasource.eastmoney
-        url = em.quote_api_url
+        url = QUOTE_API_URL
         params = {
             "secid": secid,
-            "fields": em.SINGLE_FIELDS,
+            "fields": SINGLE_FIELDS,
         }
 
         data = await self._http_client.fetch(url, params=params)
@@ -48,10 +56,10 @@ class EastmoneyQuoteSource(QuoteSourceABC):
             return None
 
         d = data["data"]
-        divisor = em.PRICE_DIVISOR
+        divisor = PRICE_DIVISOR
 
-        price = float(d.get(em.F_SINGLE_PRICE, 0)) / divisor
-        prev_close = float(d.get(em.F_SINGLE_PREV_CLOSE, 0)) / divisor
+        price = float(d.get(F_SINGLE_PRICE, 0)) / divisor
+        prev_close = float(d.get(F_SINGLE_PREV_CLOSE, 0)) / divisor
 
         return Quote(
             code=asset.code,
@@ -61,10 +69,10 @@ class EastmoneyQuoteSource(QuoteSourceABC):
             update_time=utcnow(),
             market=asset.market,
             type=asset.type,
-            high=float(d.get(em.F_SINGLE_HIGH, 0)) / divisor if d.get(em.F_SINGLE_HIGH) else None,
-            low=float(d.get(em.F_SINGLE_LOW, 0)) / divisor if d.get(em.F_SINGLE_LOW) else None,
-            volume=float(d.get(em.F_SINGLE_VOLUME, 0))
-            if d.get(em.F_SINGLE_VOLUME) and d.get(em.F_SINGLE_VOLUME) != "-"
+            high=float(d.get(F_SINGLE_HIGH, 0)) / divisor if d.get(F_SINGLE_HIGH) else None,
+            low=float(d.get(F_SINGLE_LOW, 0)) / divisor if d.get(F_SINGLE_LOW) else None,
+            volume=float(d.get(F_SINGLE_VOLUME, 0))
+            if d.get(F_SINGLE_VOLUME) and d.get(F_SINGLE_VOLUME) != "-"
             else None,
         )
 
@@ -102,19 +110,18 @@ class EastmoneyQuoteSource(QuoteSourceABC):
         return quotes
 
     async def _fetch_global_batch(self, assets: list[Asset]) -> list[Quote]:
-        """GLOBAL 市场批量行情（batch_quote_url，secid 由 code_mapper 组装）。"""
+        """GLOBAL 市场批量行情（BATCH_QUOTE_URL，secid 由 code_mapper 组装）。"""
         secids = [code_mapper.to_eastmoney_secid(a.api_code, a.market) for a in assets]
         secids = [s for s in secids if s]
         if not secids:
             return []
 
-        em = self._config.datasource.eastmoney
-        url = em.batch_quote_url
+        url = BATCH_QUOTE_URL
         params = {
             "fltt": 2,
             "invt": 2,
             "secids": ",".join(secids),
-            "fields": em.BATCH_FIELDS,
+            "fields": BATCH_FIELDS,
         }
 
         data = await self._http_client.fetch(url, params=params)
@@ -128,27 +135,27 @@ class EastmoneyQuoteSource(QuoteSourceABC):
         }
 
         for item in data["data"].get("diff", []):
-            code = item.get(em.F_BATCH_CODE)
+            code = item.get(F_BATCH_CODE)
             if not code or code not in asset_map:
                 continue
 
             asset = asset_map[code]
-            price = float(item.get(em.F_BATCH_PRICE, 0)) if item.get(em.F_BATCH_PRICE) else 0.0
-            change_percent = float(item.get(em.F_BATCH_CHANGE, 0)) if item.get(em.F_BATCH_CHANGE) else 0.0
+            price = float(item.get(F_BATCH_PRICE, 0)) if item.get(F_BATCH_PRICE) else 0.0
+            change_percent = float(item.get(F_BATCH_CHANGE, 0)) if item.get(F_BATCH_CHANGE) else 0.0
 
             quotes.append(
                 Quote(
                     code=asset.code,
-                    name=item.get(em.F_BATCH_NAME, asset.name),
+                    name=item.get(F_BATCH_NAME, asset.name),
                     price=price,
                     change_percent=change_percent,
                     update_time=utcnow(),
                     market=asset.market,
                     type=asset.type,
-                    high=float(item.get(em.F_BATCH_HIGH, 0)) if item.get(em.F_BATCH_HIGH) else None,
-                    low=float(item.get(em.F_BATCH_LOW, 0)) if item.get(em.F_BATCH_LOW) else None,
-                    volume=float(item.get(em.F_BATCH_VOLUME, 0))
-                    if item.get(em.F_BATCH_VOLUME) and item.get(em.F_BATCH_VOLUME) != "-"
+                    high=float(item.get(F_BATCH_HIGH, 0)) if item.get(F_BATCH_HIGH) else None,
+                    low=float(item.get(F_BATCH_LOW, 0)) if item.get(F_BATCH_LOW) else None,
+                    volume=float(item.get(F_BATCH_VOLUME, 0))
+                    if item.get(F_BATCH_VOLUME) and item.get(F_BATCH_VOLUME) != "-"
                     else None,
                 )
             )

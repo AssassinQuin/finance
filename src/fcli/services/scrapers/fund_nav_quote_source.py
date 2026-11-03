@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
 from ...core.models import Asset, AssetType, DataKind, Market, Quote
 from ...infra.http_client import HttpClient
@@ -24,6 +23,9 @@ _NET_WORTH_RE = re.compile(r"var\s+Data_netWorthTrend\s*=\s*(\[.*?\]);", re.S)
 _NAME_RE = re.compile(r'var\s+fS_name\s*=\s*"([^"]*)"')
 
 _CN_TZ = ZoneInfo("Asia/Shanghai")
+
+
+NAV_API = "https://fund.eastmoney.com/pingzhongdata/{code}.js"
 
 
 @dataclass(frozen=True)
@@ -41,9 +43,8 @@ class FundNavQuoteSource(QuoteSourceABC):
 
     data_kinds = {DataKind.DAILY_NAV}
 
-    def __init__(self, http_client: HttpClient, config: Settings):
+    def __init__(self, http_client: HttpClient):
         self._http_client = http_client
-        self._config = config
 
     @property
     def name(self) -> str:
@@ -53,7 +54,7 @@ class FundNavQuoteSource(QuoteSourceABC):
         return asset.type == AssetType.FUND
 
     async def fetch_single(self, asset: Asset) -> Quote | None:
-        url = self._config.datasource.fund.nav_api_url.format(code=asset.code)
+        url = NAV_API.format(code=asset.code)
         text = await self._http_client.fetch(url, text_mode=True)
 
         if not text or not isinstance(text, str):
@@ -113,7 +114,7 @@ class FundNavQuoteSource(QuoteSourceABC):
         会把「今日涨跌」在基准里算一遍、再在代理 ETF 涨跌里算一遍。
         故末条净值日 == CN 今日时, 退到倒数第二条。
         """
-        url = self._config.datasource.fund.nav_api_url.format(code=asset.code)
+        url = NAV_API.format(code=asset.code)
         text = await self._http_client.fetch(url, text_mode=True)
         if not text or not isinstance(text, str):
             return None
@@ -138,7 +139,7 @@ class FundNavQuoteSource(QuoteSourceABC):
         Dates from Eastmoney timestamps are converted in the CN market timezone. The optional
         start_date makes large fund histories cheaper to consume without changing source data.
         """
-        url = self._config.datasource.fund.nav_api_url.format(code=asset.code)
+        url = NAV_API.format(code=asset.code)
         text = await self._http_client.fetch(url, text_mode=True)
         if not text or not isinstance(text, str):
             return []

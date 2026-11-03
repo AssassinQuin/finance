@@ -1,10 +1,4 @@
-"""缓存策略抽象层
-
-提供基于资产类型的动态TTL策略，支持：
-- 不同资产类型使用不同缓存时长
-- 交易时段/非交易时段差异化TTL
-- 可配置的缓存策略映射
-"""
+"""缓存策略：按资产类型 × 交易时段的动态 TTL（v6 平铺配置）。"""
 
 from abc import ABC, abstractmethod
 from datetime import datetime
@@ -13,15 +7,16 @@ from .models.base import AssetType, Market
 
 
 class CacheStrategyBase(ABC):
-    """缓存策略抽象基类"""
+    """缓存策略抽象基类."""
 
     @abstractmethod
     def get_ttl(self, asset_type: AssetType, market: Market | None = None, check_time: datetime | None = None) -> int:
         """获取缓存TTL（秒）"""
-        pass
 
 
 class AssetTypeCacheStrategy(CacheStrategyBase):
+    """STOCK/FUND/INDEX 区分交易时段；其余类型（v6 后不再出现）走 default_ttl。"""
+
     def __init__(
         self,
         stock_trading_ttl: int = 30,
@@ -30,95 +25,37 @@ class AssetTypeCacheStrategy(CacheStrategyBase):
         fund_non_trading_ttl: int = 300,
         index_trading_ttl: int = 30,
         index_non_trading_ttl: int = 300,
-        forex_ttl: int = 3600,
-        bond_ttl: int = 7200,
-        gold_ttl: int = 86400,
+        default_ttl: int = 3600,
     ):
-        """初始化缓存策略
-
-        Args:
-            stock_trading_ttl: 股票交易时段TTL
-            stock_non_trading_ttl: 股票非交易时段TTL
-            fund_trading_ttl: 基金交易时段TTL
-            fund_non_trading_ttl: 基金非交易时段TTL
-            index_trading_ttl: 指数交易时段TTL
-            index_non_trading_ttl: 指数非交易时段TTL
-            forex_ttl: 外汇TTL
-            bond_ttl: 债券TTL
-            gold_ttl: 黄金TTL
-        """
-        self._ttls = {
-            AssetType.STOCK: {
-                "trading": stock_trading_ttl,
-                "non_trading": stock_non_trading_ttl,
-            },
-            AssetType.FUND: {
-                "trading": fund_trading_ttl,
-                "non_trading": fund_non_trading_ttl,
-            },
-            AssetType.INDEX: {
-                "trading": index_trading_ttl,
-                "non_trading": index_non_trading_ttl,
-            },
-            AssetType.FOREX: {
-                "default": forex_ttl,
-            },
-            AssetType.BOND: {
-                "default": bond_ttl,
-            },
-            AssetType.GOLD: {
-                "default": gold_ttl,
-            },
+        self._ttls: dict[AssetType, dict[str, int]] = {
+            AssetType.STOCK: {"trading": stock_trading_ttl, "non_trading": stock_non_trading_ttl},
+            AssetType.FUND: {"trading": fund_trading_ttl, "non_trading": fund_non_trading_ttl},
+            AssetType.INDEX: {"trading": index_trading_ttl, "non_trading": index_non_trading_ttl},
         }
+        self._default_ttl = default_ttl
 
     def get_ttl(self, asset_type: AssetType, market: Market | None = None, check_time: datetime | None = None) -> int:
-        """获取缓存TTL
-
-        Args:
-            asset_type: 资产类型
-            market: 市场（用于交易时段判断）
-            check_time: 检查时间
-
-        Returns:
-            TTL 秒数
-        """
         ttl_config = self._ttls.get(asset_type)
-
         if ttl_config is None:
-            # 未知资产类型，使用默认值
-            return 300
-
-        # 如果有交易时段配置且提供了市场信息
-        if "trading" in ttl_config and market is not None:
+            return self._default_ttl
+        if market is not None:
             from ..utils.time_util import is_trading_hours, now_for_market
 
             if check_time is None:
                 check_time = now_for_market(market)
-
             in_trading = is_trading_hours(market, check_time)
             return ttl_config["trading"] if in_trading else ttl_config["non_trading"]
-
-        # 使用默认TTL
-        return ttl_config.get("default", 300)
+        return ttl_config["trading"]
 
     @classmethod
     def from_config(cls, config) -> "AssetTypeCacheStrategy":
-        """从配置创建缓存策略实例
-
-        Args:
-            config: 配置对象（需要有 cache 属性）
-
-        Returns:
-            缓存策略实例
-        """
+        """从平铺 Settings 创建（字段同名直读）。"""
         return cls(
-            stock_trading_ttl=getattr(config.cache, "stock_trading_ttl", 30),
-            stock_non_trading_ttl=getattr(config.cache, "stock_non_trading_ttl", 300),
-            fund_trading_ttl=getattr(config.cache, "fund_trading_ttl", 60),
-            fund_non_trading_ttl=getattr(config.cache, "fund_non_trading_ttl", 300),
-            index_trading_ttl=getattr(config.cache, "index_trading_ttl", 30),
-            index_non_trading_ttl=getattr(config.cache, "index_non_trading_ttl", 300),
-            forex_ttl=getattr(config.cache, "forex_ttl", 3600),
-            bond_ttl=getattr(config.cache, "bond_ttl", 7200),
-            gold_ttl=getattr(config.cache, "gold_ttl", 86400),
+            stock_trading_ttl=config.stock_trading_ttl,
+            stock_non_trading_ttl=config.stock_non_trading_ttl,
+            fund_trading_ttl=config.fund_trading_ttl,
+            fund_non_trading_ttl=config.fund_non_trading_ttl,
+            index_trading_ttl=config.index_trading_ttl,
+            index_non_trading_ttl=config.index_non_trading_ttl,
+            default_ttl=config.default_ttl,
         )

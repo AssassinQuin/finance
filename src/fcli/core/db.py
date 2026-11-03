@@ -13,8 +13,6 @@ from typing import Any
 
 import aiosqlite
 
-DB_PATH_DEFAULT = Path.home() / ".fcli" / "fcli.db"
-
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS etf_premium_history (
     etf_code     TEXT NOT NULL,
@@ -38,11 +36,19 @@ CREATE TABLE IF NOT EXISTS asset_price_history (
 _conn: aiosqlite.Connection | None = None
 
 
+def _default_path() -> Path:
+    from .config import config
+
+    if config.db_path:
+        return Path(config.db_path)
+    return config.data_dir / "fcli.db"
+
+
 async def init(db_path: str | Path | None = None) -> None:
     global _conn
     if _conn is not None:
         return
-    path = str(db_path) if db_path else DB_PATH_DEFAULT
+    path = str(db_path) if db_path else _default_path()
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     _conn = await aiosqlite.connect(path)

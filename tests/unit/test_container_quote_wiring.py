@@ -13,7 +13,7 @@ async def test_quote_service_registry_contains_all_four_sources():
 async def test_priority_follows_config():
     c = Container()
     svc = c.quote_service
-    assert svc._registry._priority == c.config.datasource.quote_priority
+    assert svc._registry._priority == c.config.quote_priority
 
 
 async def test_fund_nav_instance_shared_with_etf_premium():

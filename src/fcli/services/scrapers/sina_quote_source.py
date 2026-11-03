@@ -9,7 +9,6 @@ if TYPE_CHECKING:
     from ...core.models import Asset, Market, Quote
 
 from ...core.code_mapper import code_mapper
-from ...core.config import Settings
 from ...core.interfaces.source import QuoteSourceABC
 from ...core.models import Asset
 from ...core.models.base import AssetType, Market
@@ -17,6 +16,9 @@ from ...infra.http_client import HttpClient
 from ...utils.calc import calc_change_percent
 from ...utils.logger import quote_logger as logger
 from ...utils.time_util import utcnow
+
+CN_QUOTE_URL = "https://hq.sinajs.cn/list={code}"
+SINA_REFERER = "https://finance.sina.com.cn"
 
 
 @dataclass(frozen=True)
@@ -40,9 +42,8 @@ SINA_FIELD_MAPS: dict[Market, SinaFieldMap] = {
 class SinaQuoteSource(QuoteSourceABC):
     """新浪行情数据源"""
 
-    def __init__(self, http_client: HttpClient, config: Settings):
+    def __init__(self, http_client: HttpClient):
         self._http_client = http_client
-        self._config = config
 
     @property
     def name(self) -> str:
@@ -80,12 +81,10 @@ class SinaQuoteSource(QuoteSourceABC):
             return []
 
         codes = [asset.api_code for asset in assets]
-        url = self._config.datasource.sina.cn_quote_url.format(code=",".join(codes))
+        url = CN_QUOTE_URL.format(code=",".join(codes))
 
         try:
-            text = await self._http_client.fetch(
-                url, text_mode=True, headers={"Referer": self._config.datasource.sina.referer}
-            )
+            text = await self._http_client.fetch(url, text_mode=True, headers={"Referer": SINA_REFERER})
             if not text:
                 return []
 
