@@ -1,82 +1,67 @@
-"""Store for asset price/NAV daily history."""
+"""Store for asset price/NAV daily history (SQLite)."""
 
 from datetime import date
 
-from ..database import Database
+from ...utils.logger import get_logger
+from .. import db
 from ..models.asset_price import AssetPricePoint
-from .base import BaseStore
+
+logger = get_logger("fcli.stores.assetpricehistory")
 
 _UPSERT_SQL = """
     INSERT INTO asset_price_history (code, trade_date, price, data_kind, source)
-    VALUES ($1, $2, $3, $4, $5)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (code, trade_date) DO UPDATE SET
-        price     = EXCLUDED.price,
-        data_kind = EXCLUDED.data_kind,
-        source    = EXCLUDED.source
+        price     = excluded.price,
+        data_kind = excluded.data_kind,
+        source    = excluded.source
 """
 
 
-class AssetPriceHistoryStore(BaseStore[AssetPricePoint]):
-    """asset_price_history 单表 upsert + 查询."""
+class AssetPriceHistoryStore:
+    """asset_price_history 单表 upsert + 查询（SQLite；db.init 自动建表）."""
 
-    def _row_to_model(self, row) -> AssetPricePoint:
-        d = dict(row)
+    @staticmethod
+    def _row_to_model(row: dict) -> AssetPricePoint:
         return AssetPricePoint(
-            code=d["code"],
-            trade_date=d.get("trade_date"),
-            price=float(d["price"]),
-            data_kind=d["data_kind"],
-            source=d.get("source") or "",
-        )
-
-    async def ensure_schema(self) -> None:
-        if not Database.is_enabled():
-            return
-        await Database.execute(
-            """
-            CREATE TABLE IF NOT EXISTS asset_price_history (
-                code        TEXT NOT NULL,
-                trade_date  DATE NOT NULL,
-                price       NUMERIC(15, 6) NOT NULL CHECK (price > 0),
-                data_kind   TEXT NOT NULL,
-                source      TEXT,
-                PRIMARY KEY (code, trade_date)
-            )
-            """
-        )
-        await Database.execute(
-            "CREATE INDEX IF NOT EXISTS idx_asset_price_history_date ON asset_price_history (trade_date)"
+            code=row["code"],
+            trade_date=date.fromisoformat(str(row["trade_date"])),
+            price=float(row["price"]),
+            data_kind=row["data_kind"],
+            source=row.get("source") or "",
         )
 
     async def upsert_batch(self, points: list[AssetPricePoint]) -> int:
-        """批量 upsert（同 code 同日覆盖）；返回写入行数。"""
+        """批量 upsert（同 code 同日覆盖）；返回写入行数。失败返回 0（R12 由调用方 warning）。"""
         if not points:
             return 0
-        args_list = [(p.code, p.trade_date, p.price, p.data_kind, p.source) for p in points]
-        return await self._safe_execute_many(
-            _UPSERT_SQL,
-            args_list,
-            error_msg=f"Failed to upsert {len(points)} price points",
-        )
+        args_list = [(p.code, p.trade_date.isoformat(), p.price, p.data_kind, p.source) for p in points]
+        try:
+            return await db.execute_many(_UPSERT_SQL, args_list)
+        except Exception as exc:
+            logger.error(f"Failed to upsert {len(points)} price points: {exc}")
+            return 0
 
     async def get_history(self, code: str, since: date | None = None) -> list[AssetPricePoint]:
         if since:
-            return await self._fetch_all(
-                "SELECT * FROM asset_price_history WHERE code = $1 AND trade_date >= $2 ORDER BY trade_date",
+            rows = await db.fetch_all(
+                "SELECT * FROM asset_price_history WHERE code = ? AND trade_date >= ? ORDER BY trade_date",
                 code,
-                since,
+                since.isoformat(),
             )
-        return await self._fetch_all(
-            "SELECT * FROM asset_price_history WHERE code = $1 ORDER BY trade_date",
-            code,
-        )
+        else:
+            rows = await db.fetch_all(
+                "SELECT * FROM asset_price_history WHERE code = ? ORDER BY trade_date",
+                code,
+            )
+        return [self._row_to_model(r) for r in rows]
 
     async def get_summary(self, codes: list[str]) -> list[dict]:
         """每只资产的行数与日期范围（命令输出用）。"""
         if not codes:
             return []
-        placeholders = ", ".join(f"${i + 1}" for i in range(len(codes)))
-        return await self._fetch_raw_all(
+        placeholders = ", ".join("?" for _ in codes)
+        return await db.fetch_all(
             f"""
             SELECT code, COUNT(*) AS n, MIN(trade_date) AS first_date, MAX(trade_date) AS last_date
             FROM asset_price_history
