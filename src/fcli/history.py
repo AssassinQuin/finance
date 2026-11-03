@@ -158,14 +158,13 @@ class AssetPriceHistoryStore:
 
 
 # ── 模块级单例 ──
-from fcli.http import HttpClient  # noqa: E402
+from fcli.http import http_client  # noqa: E402
 from fcli.kline import ETFPremiumScraper  # noqa: E402
 from fcli.premium import premium_service  # noqa: E402
 from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 
-_http = HttpClient()
 history_service = AssetHistoryService(
     store=AssetPriceHistoryStore(),
-    fund_nav_source=FundNavQuoteSource(http_client=_http),
+    fund_nav_source=FundNavQuoteSource(http_client=http_client),
     kline_scraper=premium_service._scraper,
 )

@@ -205,10 +205,9 @@ class TestGetPercentileStats:
 class TestDefaultCodes:
     async def test_default_codes_filters_watchlist_etfs(self, monkeypatch):
         """v6：premium 默认 codes = watchlist 中 type==FUND 且场内的代码。"""
-        from datetime import date as d
 
-        from fcli.models import Asset
         from fcli import premium as prem
+        from fcli.models import Asset
 
         assets = [
             Asset(code="513100", api_code="513100", name="纳指ETF", market="CN", type="FUND"),

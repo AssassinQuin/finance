@@ -28,7 +28,7 @@ class WatchlistService:
         storage: FileStorage | None = None,
         fund_probe: QuoteSourceABC | None = None,
     ):
-        self._storage: StorageABC = storage or FileStorage()
+        self._storage = storage or FileStorage()
         self._fund_probe = fund_probe
 
     async def list_assets(self) -> list[Asset]:
@@ -181,11 +181,10 @@ class FileStorage:
 
 
 # ── 模块级单例 ──
-from fcli.http import HttpClient  # noqa: E402
+from fcli.http import http_client  # noqa: E402
 from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 
-_http = HttpClient()
 watchlist_service = WatchlistService(
     storage=FileStorage(),
-    fund_probe=FundNavQuoteSource(http_client=_http),
+    fund_probe=FundNavQuoteSource(http_client=http_client),
 )
