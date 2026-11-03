@@ -70,3 +70,26 @@ class TestRm:
         result = await _rm(["600519", "000858"])
         assert result == 2
         mock_container.watchlist_service.remove_assets.assert_called_once_with(["600519", "000858"])
+
+
+class TestAddBackfill:
+    async def test_add_triggers_history_backfill_for_new_code(self, mock_container, mock_presenter):
+        """v6：add 新代码后自动回填历史（失败不阻塞 add，R12 留痕）。"""
+        from fcli.cli import _add_by_code
+
+        mock_container.watchlist_service.add_assets.return_value = 1
+        mock_container.history_service.backfill.return_value = {"513100": 730}
+        mock_container.watchlist_service.list_assets.return_value = [make_sample_asset("513100", "纳指ETF")]
+
+        await _add_by_code("513100")
+
+        mock_container.history_service.backfill.assert_awaited_once()
+
+    async def test_add_existing_code_skips_backfill(self, mock_container, mock_presenter):
+        from fcli.cli import _add_by_code
+
+        mock_container.watchlist_service.add_assets.return_value = 0  # 已存在
+
+        await _add_by_code("513100")
+
+        mock_container.history_service.backfill.assert_not_awaited()

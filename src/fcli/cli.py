@@ -157,7 +157,7 @@ async def _add(codes: list[str]) -> int:
 
 
 async def _add_by_code(code: str) -> None:
-    """精确代码路径（探针补全基金 type/name；未知代码由 service 抛错，R12）。"""
+    """精确代码路径（探针补全基金 type/name；新代码自动回填历史，失败不阻塞）。"""
     try:
         count = await watchlist_service.add_assets([code])
     except AssetNotFoundError as e:
@@ -165,8 +165,24 @@ async def _add_by_code(code: str) -> None:
         return
     if count > 0:
         ConsolePresenter.print_success(f"已添加 {code}")
+        await _backfill_after_add(code)
     else:
         ConsolePresenter.print_warning(f"{code} 已在自选股中")
+
+
+async def _backfill_after_add(code: str) -> None:
+    """新代码加入后回填历史价格/净值（R12：失败 warning，不影响 add 成功）。"""
+    try:
+        assets = [a for a in await watchlist_service.list_assets() if a.code == code.upper()]
+        if assets:
+            result = await history_service.backfill(assets)
+            n = result.get(code.upper(), 0)
+            if n and n > 0:
+                ConsolePresenter.print_info(f"已回填 {code} 历史 {n} 条")
+            elif n == -1:
+                logger.warning(f"backfill failed for {code}")
+    except Exception as e:
+        logger.warning(f"backfill after add failed for {code}: {e}")
 
 
 @watchlist_app.command()
