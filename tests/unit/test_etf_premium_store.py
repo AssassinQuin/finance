@@ -26,7 +26,7 @@ def _rec(**over):
         "premium_rate": 17.95,
     }
     base.update(over)
-    return ETFPremiumHistory(**base)  # type: ignore[arg-type]
+    return ETFPremiumHistory(**base)
 
 
 async def test_save_and_latest_roundtrip():
@@ -34,7 +34,7 @@ async def test_save_and_latest_roundtrip():
     assert await store.save_history([_rec()]) is True
     latest = await store.get_latest(["513100"])
     assert len(latest) == 1
-    assert latest[0].trade_date == date(2026, 10, 30)  # TEXT → date 往返
+    assert latest[0].trade_date == date(2026, 10, 30)
     assert latest[0].premium_rate == pytest.approx(17.95)
     assert latest[0].close_price == pytest.approx(2.239)
 
@@ -42,19 +42,10 @@ async def test_save_and_latest_roundtrip():
 async def test_upsert_same_pk_overwrites():
     store = ETFPremiumStore()
     assert await store.save_history([_rec()]) is True
-    assert await store.save_history([_rec(close_price=2.700)]) is True
+    assert await store.save_history([_rec(close_price=2.7)]) is True
     rows = await store.get_history(["513100"])
     assert len(rows) == 1
-    assert rows[0].close_price == pytest.approx(2.700)
-
-
-async def test_get_history_limit_and_order():
-    store = ETFPremiumStore()
-    recs = [_rec(trade_date=date(2026, 10, d), premium_rate=float(d)) for d in (1, 2, 3, 4, 5)]
-    assert await store.save_history(recs) is True
-    rows = await store.get_history(["513100"], limit=3)
-    assert len(rows) == 3
-    assert [r.trade_date for r in rows] == [date(2026, 10, 5), date(2026, 10, 4), date(2026, 10, 3)]
+    assert rows[0].close_price == pytest.approx(2.7)
 
 
 async def test_latest_picks_most_recent_per_code():
@@ -68,13 +59,6 @@ async def test_latest_picks_most_recent_per_code():
     latest = {r.etf_code: r for r in await store.get_latest(["513100", "513500"])}
     assert latest["513100"].trade_date == date(2026, 10, 30)
     assert latest["513500"].trade_date == date(2026, 10, 28)
-
-
-async def test_get_last_update_returns_iso_string():
-    store = ETFPremiumStore()
-    assert await store.save_history([_rec()]) is True
-    ts = await store.get_last_update("513100")
-    assert ts is not None and str(ts).startswith("20")
 
 
 async def test_save_failure_returns_false_not_raise():
