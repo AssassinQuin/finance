@@ -23,8 +23,6 @@ if TYPE_CHECKING:
     from ..services.etf_premium_service import ETFPremiumService
     from ..services.forex_service import ForexService
     from ..services.fund_service import FundService
-    from ..services.gold_reserve_service import GoldReserveService
-    from ..services.gold_supply_demand_service import GoldSupplyDemandService
     from ..services.quote_service import QuoteService
     from ..services.scrapers.akshare_scraper import AkShareScraper
     from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
@@ -49,8 +47,6 @@ class Container:
         self._http_client: HttpClient | None = None
         self._cache_strategy: CacheStrategyBase | None = None
         self._quote_service: QuoteService | None = None
-        self._gold_reserve_service: GoldReserveService | None = None
-        self._gold_supply_demand_service: GoldSupplyDemandService | None = None
         self._forex_service: ForexService | None = None
         self._etf_premium_service: ETFPremiumService | None = None
         self._fund_service: FundService | None = None
@@ -117,43 +113,6 @@ class Container:
                 registry=registry,
             )
         return self._quote_service
-
-    @property
-    def gold_reserve_service(self) -> GoldReserveService:
-        if self._gold_reserve_service is None:
-            from ..core.stores.gold import GoldReserveStore
-            from ..services.gold_reserve_service import GoldReserveService
-            from ..services.scrapers.akshare_scraper import AkShareScraper
-            from ..services.scrapers.imf_scraper import IMFScraper
-            from ..services.scrapers.ria_scraper import RIAScraper
-
-            self._gold_reserve_service = GoldReserveService(
-                gold_reserve_store=GoldReserveStore(),
-                imf_scraper=IMFScraper(
-                    http_client=self.http_client,
-                    settings=self._config,
-                ),
-                cache=self.cache,
-                cache_strategy=self.cache_strategy,
-                akshare_scraper=AkShareScraper(),
-                ria_scraper=RIAScraper(http_client=self.http_client),
-            )
-        return self._gold_reserve_service
-
-    @property
-    def gold_supply_demand_service(self) -> GoldSupplyDemandService:
-        if self._gold_supply_demand_service is None:
-            from ..core.stores.gold_supply_demand import GoldSupplyDemandStore
-            from ..services.gold_supply_demand_service import GoldSupplyDemandService
-            from ..services.scrapers.wgc_scraper import WGCScraper
-
-            self._gold_supply_demand_service = GoldSupplyDemandService(
-                wgc_scraper=WGCScraper(
-                    http_client=self.http_client,
-                ),
-                gold_supply_demand_store=GoldSupplyDemandStore(),
-            )
-        return self._gold_supply_demand_service
 
     @property
     def forex_service(self) -> ForexService:

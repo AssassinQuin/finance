@@ -1,0 +1,89 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/edit-guard.sh'",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/phase-guard.sh'",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/spec-guard.sh'",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/git-guard.sh'",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/phase-guard.sh'",
+            "timeout": 3
+          },
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/task-progress-guard.sh'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/spawn-trace.sh'",
+            "timeout": 3
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/phase-guard.sh'",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/session-resume.sh'",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "'/Users/ganjie/code/personal/bywork/finance/.codex/hooks/session-load.sh'",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

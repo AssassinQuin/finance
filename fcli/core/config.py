@@ -181,19 +181,6 @@ class ApiKeySettings(BaseSettings):
     )
 
 
-class GoldSettings(BaseSettings):
-    """黄金相关配置"""
-
-    price_usd_per_ounce: float = Field(default=2300.0)
-    wan_oz_to_tonne: float = Field(default=0.311035)
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
 # ============================================================
 # 数据源详细配置类
 # ============================================================
@@ -314,32 +301,6 @@ class ForexDataSource(BaseSettings):
         return url
 
 
-class GoldDataSource(BaseSettings):
-    """黄金数据源配置"""
-
-    # FRED API
-    fred_base_url: str = Field(default="https://api.stlouisfed.org/fred", description="FRED API 基础URL")
-    fred_series_url: str = Field(
-        default="https://api.stlouisfed.org/fred/series/observations", description="FRED 序列数据API"
-    )
-
-    # IMF API
-    imf_base_url: str = Field(default="https://dataservices.imf.org/REST/SDMX_JSON.svc", description="IMF API 基础URL")
-    imf_timeout_total: int = Field(default=60, description="IMF 请求总超时(秒)")
-    imf_timeout_connect: int = Field(default=30, description="IMF 连接超时(秒)")
-    imf_batch_concurrency: int = Field(default=5, description="IMF 批量请求并发数")
-
-    # 世界黄金协会
-    wgc_base_url: str = Field(default="https://www.gold.org", description="世界黄金协会网站")
-    wgc_lookback_years: int = Field(default=3, description="WGC 报告回溯年数")
-
-    model_config = SettingsConfigDict(
-        env_file=PROJECT_ENV_PATH,
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-
-
 class Etf88DataSource(BaseSettings):
     """易天富估算估值源配置（非官方接口）."""
 
@@ -362,7 +323,6 @@ class DataSourceConfig(BaseSettings):
     eastmoney: EastmoneyDataSource = Field(default_factory=EastmoneyDataSource)
     fund: FundDataSource = Field(default_factory=FundDataSource)
     forex: ForexDataSource = Field(default_factory=ForexDataSource)
-    gold: GoldDataSource = Field(default_factory=GoldDataSource)
     etf88: Etf88DataSource = Field(default_factory=Etf88DataSource)
 
     # 数据源优先级
@@ -371,7 +331,6 @@ class DataSourceConfig(BaseSettings):
         description="行情数据源优先级（股票源 → 估值源 → 净值源）",
     )
     forex_priority: list[str] = Field(default=["frankfurter", "exchangerate"], description="汇率数据源优先级")
-    gold_priority: list[str] = Field(default=["fred", "imf"], description="黄金数据源优先级")
 
     # 降级策略
     fallback_enabled: bool = Field(default=True, description="是否启用数据源降级")
@@ -396,7 +355,6 @@ class Settings(BaseSettings):
     trading_hours: TradingHoursSettings = Field(default_factory=TradingHoursSettings)
     proxy: ProxySettings = Field(default_factory=ProxySettings)
     api: ApiKeySettings = Field(default_factory=ApiKeySettings)
-    gold: GoldSettings = Field(default_factory=GoldSettings)
     datasource: DataSourceConfig = Field(default_factory=DataSourceConfig)
     http: HttpSettings = Field(default_factory=HttpSettings)
     display: DisplaySettings = Field(default_factory=DisplaySettings)
@@ -427,6 +385,5 @@ __all__ = [
     "EastmoneyDataSource",
     "FundDataSource",
     "ForexDataSource",
-    "GoldDataSource",
     "Etf88DataSource",
 ]

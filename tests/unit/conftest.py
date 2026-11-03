@@ -22,13 +22,11 @@ def mock_presenter():
     with (
         patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
         patch("fcli.commands.fx.ConsolePresenter") as fx_p,
-        patch("fcli.commands.gold.ConsolePresenter") as gold_p,
         patch("fcli.commands.market.ConsolePresenter") as mk_p,
     ):
         yield {
             "watchlist": wl_p,
             "fx": fx_p,
-            "gold": gold_p,
             "market": mk_p,
         }
 
