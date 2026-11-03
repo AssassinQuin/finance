@@ -127,7 +127,7 @@ class AssetTypeCacheStrategy(CacheStrategyBase):
         if ttl_config is None:
             return self._default_ttl
         if market is not None:
-            from fcli.utils.time_util import is_trading_hours, now_for_market
+            from fcli.times import is_trading_hours, now_for_market
 
             if check_time is None:
                 check_time = now_for_market(market)

@@ -21,6 +21,7 @@ from fcli.sources import (
     EastmoneyQuoteSource,
     Etf88EstimateSource,
     FundNavQuoteSource,
+    QuoteSourceABC,
     SinaQuoteSource,
 )
 from fcli.times import is_trading_hours

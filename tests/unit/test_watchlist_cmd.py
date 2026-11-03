@@ -18,7 +18,7 @@ def mock_container():
     mock.history_service = AsyncMock()
     mock.file_cache = MagicMock()
     with patch.multiple(
-        "fcli.commands.watchlist",
+        "fcli.cli",
         watchlist_service=mock.watchlist_service,
         quote_service=mock.quote_service,
         premium_service=mock.premium_service,
