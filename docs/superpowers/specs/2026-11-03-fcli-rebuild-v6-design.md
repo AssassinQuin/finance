@@ -81,27 +81,42 @@ finance/
 - 2 张表，PK 结构不变：
 
 ```sql
+-- 列结构逐字对齐 PG 现表（实测 2026-11-03）
 CREATE TABLE IF NOT EXISTS etf_premium_history (
-    etf_code   TEXT NOT NULL,
-    trade_date TEXT NOT NULL,   -- ISO 日期
-    etf_name   TEXT NOT NULL DEFAULT '',
-    close_price REAL NOT NULL,
-    nav         REAL NOT NULL,
+    etf_code     TEXT NOT NULL,
+    trade_date   TEXT NOT NULL,   -- ISO 日期；PG 为 date，SQLite 存 TEXT，读取时 fromisoformat
+    close_price  REAL NOT NULL,
+    nav          REAL NOT NULL,
     premium_rate REAL NOT NULL,
-    fetched_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    fetched_at   TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (etf_code, trade_date)
 );
+-- 注：PG 现表无 etf_name 列（V5 已去冗余，名称仅存内存模型用于展示）
 CREATE TABLE IF NOT EXISTS asset_price_history (
     code       TEXT NOT NULL,
     trade_date TEXT NOT NULL,
-    price      REAL NOT NULL,   -- ETF=收盘价 / 场外基金=单位净值
-    source     TEXT NOT NULL DEFAULT '',
+    price      REAL NOT NULL,
+    data_kind  TEXT NOT NULL,
+    source     TEXT NOT NULL,
     PRIMARY KEY (code, trade_date)
 );
 ```
 
 - 数据迁移：`scripts/migrate_pg_to_sqlite.py` 读 PG 两表 → 写 SQLite（premium ~2900 行 + price history），跑完即弃
 - **PG 库不动**（novels 等其他项目共用，仅 fcli 弃用；不执行任何 DROP）
+
+## 3.5 数据结构简化（2026-11-03 用户授权追加："可以重构数据结构"）
+
+| 现状（冗余） | 重构后 |
+|---|---|
+| Settings 含 10 个嵌套配置类（db/cache/trading_hours/proxy/api/gold/datasource×6子类/http/display） | **单类平铺 ~10 字段**：log_level / data_dir / db_path / cache TTL 若干 / http_timeout / proxy / display 开关 |
+| 数据源 URL 放配置类 | URL 作为**源文件内常量**（单用户工具，改源直接改代码） |
+| models 包 7 文件；Asset 含 code/api_code/name/market/type 等 | 单 `models.py`；**Asset 瘦身为 code/name/type**（market 由 codemap.infer_market 即时推导，不落字段） |
+| Quote 15+ 字段 + extra dict | 精简为 code/name/price/change_percent/update_time/type/data_kind/source |
+| QuoteSourceABC（abstract 基类 + 注册容器） | `typing.Protocol`（quotes.py 内定义，4 源结构性实现） |
+| watchlist.json 含 market 字段 | 新写入不含；**读取容忍旧字段**（extra="ignore"），旧文件无需迁移 |
+
+表结构维持 §3 不再进一步动（已是最小平表，列与 PG 逐字对齐）。
 
 ## 4. 删除清单（文件级）
 
