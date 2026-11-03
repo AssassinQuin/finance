@@ -20,8 +20,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # 项目目录和配置文件路径（固定使用项目目录）
 # ============================================================
 
-# 项目根目录 (fcli/core 的 parent.parent = 项目根目录)
-PACKAGE_ROOT = Path(__file__).parent.parent.parent
+# 项目根目录 (src/fcli/core/config.py → parents[3] = 项目根)
+PACKAGE_ROOT = Path(__file__).resolve().parents[3]
 
 # 配置文件路径（始终使用项目目录）
 PROJECT_ENV_PATH = str(PACKAGE_ROOT / ".env")
