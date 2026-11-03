@@ -29,7 +29,7 @@ def main(ctx: typer.Context):
 
 
 app.add_typer(watchlist_app, name="watchlist", help="自选管理 (add/rm/ls/clear)")
-app.add_typer(market_app, name="market", help="基金 / 指数市场 (search/detail)")
+app.add_typer(market_app, name="market", help="ETF 折溢价 (premium/history)")
 
 if __name__ == "__main__":
     app()

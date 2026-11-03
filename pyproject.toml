@@ -14,9 +14,6 @@ dependencies = [
     "asyncpg>=0.29.0",
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
-    "akshare>=1.11.0",
-    "pandas>=2.0.0",
-    "beautifulsoup4>=4.12.0",
 ]
 
 [tool.setuptools.packages.find]

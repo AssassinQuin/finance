@@ -7,9 +7,7 @@ import pytest
 
 from fcli.core.models import (
     Asset,
-    AssetMaster,
     AssetType,
-    FundType,
     Market,
     Quote,
 )
@@ -50,12 +48,12 @@ def make_sample_quote(code: str = "600519", name: str = "贵州茅台") -> Quote
     )
 
 
-def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> AssetMaster:
-    return AssetMaster(
+def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> Asset:
+    """v6: AssetMaster 已删，测试统一用 Asset。"""
+    return Asset(
         code=code,
+        api_code=code,
         name=name,
-        asset_type=AssetType.FUND,
         market=Market.CN,
-        extra={"fund_type": FundType.ETF.value, "name_short": name},
-        source="fund-update",
+        type=AssetType.FUND,
     )

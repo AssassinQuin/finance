@@ -1,4 +1,4 @@
-"""Market command - fund search and detail."""
+"""Market command — ETF premium history & watchlist history backfill."""
 
 from datetime import date
 from typing import Annotated
@@ -8,87 +8,11 @@ from rich.console import Console
 from rich.table import Table
 
 from ..core.container import container
-from ..core.models import AssetMaster, ETFPremiumHistory
+from ..core.models import ETFPremiumHistory
 from ..utils.command import run_command
 from ..utils.presenter import ConsolePresenter
-from .search import _parse_asset_types, _search
 
-app = typer.Typer(help="基金市场", context_settings={"help_option_names": ["-h", "--help"]})
-
-POPULAR_FUNDS = ["510300", "159915", "513100", "513500", "518880"]
-
-
-@app.callback(invoke_without_command=True)
-def main(ctx: typer.Context):
-    """基金市场 (默认命令 = 显示热门基金)
-
-    示例:
-        fcli market              # 5 只热门指数基金
-        fcli market search 沪深 300
-        fcli market detail 510300
-        fcli market update
-    """
-    if ctx.invoked_subcommand is not None:
-        return
-    run_command(_popular(), "获取热门基金失败")
-
-
-async def _popular() -> None:
-    async with container.session():
-        with ConsolePresenter.status("获取热门基金..."):
-            funds: list[AssetMaster] = []
-            for code in POPULAR_FUNDS:
-                fund = await container.fund_service.get_by_code(code)
-                if fund:
-                    funds.append(fund)
-        if not funds:
-            ConsolePresenter.print_warning("暂无基金数据，使用 'fcli market update' 初始化")
-            return
-        ConsolePresenter.print_fund_table(funds)
-
-
-@app.command()
-def search(
-    query: Annotated[str, typer.Argument(help="搜索关键词 (代码或名称)")],
-    type: Annotated[
-        list[str] | None,
-        typer.Option("--type", "-t", help="资产类型过滤 (STOCK/FUND/INDEX)，可多次指定"),
-    ] = None,
-    limit: Annotated[int, typer.Option("--limit", "-n", help="返回结果数量")] = 20,
-):
-    """搜索资产（股票/基金/指数，统一搜索）
-
-    示例:
-        fcli market search 沪深300
-        fcli market search 600519
-        fcli market search 黄金 -t FUND
-    """
-    asset_types = _parse_asset_types(type)
-    results = run_command(_search(query, asset_types, limit), "搜索失败")
-
-    if not results:
-        ConsolePresenter.print_warning(f"未找到匹配的资产: {query}")
-        return
-
-    ConsolePresenter.print_asset_master_table(results)
-
-
-@app.command()
-def detail(
-    code: Annotated[str, typer.Argument(help="基金代码")],
-):
-    """查看基金详情
-
-    示例:
-        fcli market detail 510300
-    """
-    fund = run_command(_get_fund_detail(code), "查询失败")
-
-    if not fund:
-        ConsolePresenter.print_error(f"未找到基金: {code}")
-        return
-
-    ConsolePresenter.print_fund_detail(fund)
+app = typer.Typer(help="ETF 折溢价 (premium/history)", context_settings={"help_option_names": ["-h", "--help"]})
 
 
 @app.command()
@@ -114,6 +38,25 @@ def premium(
     stats = run_command(_premium_stats(selected), "统计溢价百分位失败")
     if stats:
         _print_premium_stats(stats)
+
+
+@app.command()
+def history(
+    since: Annotated[
+        str | None,
+        typer.Option("--since", help="K 线回填起始日期 YYYY-MM-DD；场外基金默认全史，场内/指数默认 3 年"),
+    ] = None,
+):
+    """回填自选资产历史价格/净值（卖点分析底料；upsert 幂等，可每日增量跑）
+
+    示例:
+        fcli market history
+        fcli market history --since 2024-01-01
+    """
+    ConsolePresenter.print_info("正在回填自选资产历史...")
+    start = date.fromisoformat(since) if since else None
+    result = run_command(_backfill_history(start), "回填历史失败")
+    _print_history_summary(result)
 
 
 async def _premium_stats(codes: list[str]) -> dict[str, dict]:
@@ -148,46 +91,6 @@ def _print_premium_stats(stats: dict[str, dict]) -> None:
     Console().print(table)
 
 
-@app.command()
-def update(
-    type: Annotated[str | None, typer.Option("--type", "-t", help="基金类型 (INDEX/ETF/FUND)")] = None,
-    force: Annotated[bool, typer.Option("--force", "-f", help="强制更新")] = False,
-):
-    """更新基金数据
-
-    示例:
-        fcli market update
-        fcli market update -t ETF
-        fcli market update -f
-    """
-    ConsolePresenter.print_info("正在更新基金数据...")
-    count = run_command(_update_fund_data(type, force), "更新失败")
-
-    if count > 0:
-        ConsolePresenter.print_success(f"成功更新 {count} 只基金")
-    else:
-        ConsolePresenter.print_warning("未更新任何基金")
-
-
-@app.command()
-def history(
-    since: Annotated[
-        str | None,
-        typer.Option("--since", help="K 线回填起始日期 YYYY-MM-DD；场外基金默认全史，场内/指数默认 3 年"),
-    ] = None,
-):
-    """回填自选资产历史价格/净值（卖点分析底料；upsert 幂等，可每日增量跑）
-
-    示例:
-        fcli market history
-        fcli market history --since 2024-01-01
-    """
-    ConsolePresenter.print_info("正在回填自选资产历史...")
-    start = date.fromisoformat(since) if since else None
-    result = run_command(_backfill_history(start), "回填历史失败")
-    _print_history_summary(result)
-
-
 async def _backfill_history(since: date | None) -> dict[str, int]:
     async with container.session():
         assets = await container.watchlist_service.list_assets()
@@ -205,16 +108,6 @@ def _print_history_summary(result: dict[str, int]) -> None:
         marker = "[red]❌[/red]" if n < 0 else "[green]✓[/green]"
         table.add_row(code, f"{marker} {n}")
     Console().print(table)
-
-
-async def _get_fund_detail(code: str) -> AssetMaster | None:
-    async with container.session():
-        return await container.fund_service.get_by_code(code)
-
-
-async def _update_fund_data(type: str | None, force: bool) -> int:
-    async with container.session():
-        return await container.fund_service.update_fund_data(type, force=force)
 
 
 async def _update_premium_history(codes: list[str] | None, since: date | None) -> list[ETFPremiumHistory]:

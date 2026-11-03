@@ -17,14 +17,9 @@ from .interfaces.storage import StorageABC
 from .storage import FileStorage
 
 if TYPE_CHECKING:
-    from ..core.stores.asset import AssetsStore
     from ..services.asset_history_service import AssetHistoryService
-    from ..services.asset_search_service import AssetSearchService
     from ..services.etf_premium_service import ETFPremiumService
-    from ..services.fund_service import FundService
     from ..services.quote_service import QuoteService
-    from ..services.scrapers.akshare_scraper import AkShareScraper
-    from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
     from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
     from ..services.watchlist_service import WatchlistService
 
@@ -47,14 +42,9 @@ class Container:
         self._cache_strategy: CacheStrategyBase | None = None
         self._quote_service: QuoteService | None = None
         self._etf_premium_service: ETFPremiumService | None = None
-        self._fund_service: FundService | None = None
         self._watchlist_service: WatchlistService | None = None
-        self._assets_store: AssetsStore | None = None
         self._fund_nav_source: FundNavQuoteSource | None = None
         self._asset_history_service: AssetHistoryService | None = None
-        self._akshare_scraper: AkShareScraper | None = None
-        self._eastmoney_suggest_source: EastmoneySuggestSource | None = None
-        self._asset_search_service: AssetSearchService | None = None
 
     @property
     def config(self) -> Settings:
@@ -130,18 +120,6 @@ class Container:
         return self._etf_premium_service
 
     @property
-    def fund_service(self) -> FundService:
-        if self._fund_service is None:
-            from ..services.fund_service import FundService
-            from ..services.scrapers.fund_scraper import FundScraper
-
-            self._fund_service = FundService(
-                assets_store=self.assets_store,
-                fund_scraper=FundScraper(),
-            )
-        return self._fund_service
-
-    @property
     def watchlist_service(self) -> WatchlistService:
         if self._watchlist_service is None:
             from ..services.scrapers.fund_nav_quote_source import FundNavQuoteSource
@@ -154,7 +132,6 @@ class Container:
             self._watchlist_service = WatchlistService(
                 storage=self.storage,
                 fund_probe=fund_probe,
-                asset_search_service=self.asset_search_service,
             )
         return self._watchlist_service
 
@@ -183,47 +160,6 @@ class Container:
                 kline_scraper=self.etf_premium_service._scraper,
             )
         return self._asset_history_service
-
-    @property
-    def assets_store(self) -> AssetsStore:
-        if self._assets_store is None:
-            from ..core.stores.asset import AssetsStore
-
-            self._assets_store = AssetsStore()
-        return self._assets_store
-
-    @property
-    def akshare_scraper(self) -> AkShareScraper:
-        """共享的 AkShareScraper 实例（gold_reserve_service 内部另自建一份，互不干扰）。
-
-        asset_search_service.refresh_master 通过它调用 scrape_cn_stocks 等方法
-        （方法由 S2 扩展到 AkShareScraper 上）。
-        """
-        if self._akshare_scraper is None:
-            from ..services.scrapers.akshare_scraper import AkShareScraper
-
-            self._akshare_scraper = AkShareScraper()
-        return self._akshare_scraper
-
-    @property
-    def eastmoney_suggest_source(self) -> EastmoneySuggestSource:
-        if self._eastmoney_suggest_source is None:
-            from ..services.scrapers.eastmoney_suggest_source import EastmoneySuggestSource
-
-            self._eastmoney_suggest_source = EastmoneySuggestSource(http_client=self.http_client)
-        return self._eastmoney_suggest_source
-
-    @property
-    def asset_search_service(self) -> AssetSearchService:
-        if self._asset_search_service is None:
-            from ..services.asset_search_service import AssetSearchService
-
-            self._asset_search_service = AssetSearchService(
-                asset_master_store=self.assets_store,
-                akshare_scraper=self.akshare_scraper,
-                suggest_source=self.eastmoney_suggest_source,
-            )
-        return self._asset_search_service
 
     @asynccontextmanager
     async def session(self):
