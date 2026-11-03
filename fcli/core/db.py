@@ -1,0 +1,87 @@
+"""SQLite 存储（aiosqlite）— fcli 唯一持久层。
+
+模块级 API：init 幂等（建目录/建库/WAL/DDL），无 is_enabled 概念——
+本地文件恒可用，缺库自动建。日期一律 ISO TEXT，读取方负责转 date。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import aiosqlite
+
+DB_PATH_DEFAULT = Path.home() / ".fcli" / "fcli.db"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS etf_premium_history (
+    etf_code     TEXT NOT NULL,
+    trade_date   TEXT NOT NULL,
+    close_price  REAL NOT NULL,
+    nav          REAL NOT NULL,
+    premium_rate REAL NOT NULL,
+    fetched_at   TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (etf_code, trade_date)
+);
+CREATE TABLE IF NOT EXISTS asset_price_history (
+    code       TEXT NOT NULL,
+    trade_date TEXT NOT NULL,
+    price      REAL NOT NULL,
+    data_kind  TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    PRIMARY KEY (code, trade_date)
+);
+"""
+
+_conn: aiosqlite.Connection | None = None
+
+
+async def init(db_path: str | Path | None = None) -> None:
+    global _conn
+    if _conn is not None:
+        return
+    path = str(db_path) if db_path else DB_PATH_DEFAULT
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    _conn = await aiosqlite.connect(path)
+    _conn.row_factory = aiosqlite.Row
+    if path != ":memory:":
+        await _conn.execute("PRAGMA journal_mode=WAL")
+    await _conn.executescript(_SCHEMA)
+    await _conn.commit()
+
+
+async def close() -> None:
+    global _conn
+    if _conn is not None:
+        await _conn.close()
+        _conn = None
+
+
+def _c() -> aiosqlite.Connection:
+    if _conn is None:
+        raise RuntimeError("db not initialized — call db.init() first")
+    return _conn
+
+
+async def fetch_one(sql: str, *args: Any) -> dict | None:
+    async with _c().execute(sql, args) as cur:
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+
+async def fetch_all(sql: str, *args: Any) -> list[dict]:
+    async with _c().execute(sql, args) as cur:
+        return [dict(r) for r in await cur.fetchall()]
+
+
+async def execute(sql: str, *args: Any) -> int:
+    cur = await _c().execute(sql, args)
+    await _c().commit()
+    return cur.rowcount
+
+
+async def execute_many(sql: str, seq_args: list[tuple]) -> int:
+    cur = await _c().executemany(sql, seq_args)
+    await _c().commit()
+    return cur.rowcount
