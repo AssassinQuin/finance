@@ -15,7 +15,7 @@ from fcli.exceptions import AssetNotFoundError
 from fcli.history import history_service
 from fcli.logger import get_logger
 from fcli.models import Asset, AssetType, Quote
-from fcli.premium import premium_service
+from fcli.premium import default_codes, premium_service
 from fcli.quotes import quote_service
 from fcli.render import ConsolePresenter, run_command
 from fcli.watchlist import watchlist_service
@@ -235,7 +235,7 @@ app.add_typer(watchlist_app, name="watchlist")
 def premium(
     codes: Annotated[
         list[str] | None,
-        typer.Argument(help="ETF 代码，可空格分隔；默认 159659 + 159612"),
+        typer.Argument(help="ETF 代码，可空格分隔；默认 = watchlist 中的 ETF"),
     ] = None,
     since: Annotated[str | None, typer.Option("--since", help="开始日期 YYYY-MM-DD，默认今年1月1日")] = None,
 ):
@@ -245,12 +245,15 @@ def premium(
         fcli premium
         fcli premium 159659 159612 --since 2023-10-30   # 回填 3 年
     """
-    ConsolePresenter.print_info("正在获取 ETF 折溢价历史...")
     start_date = date.fromisoformat(since) if since else None
-    records = run_command(_update_premium_history(codes, start_date), "更新 ETF 折溢价失败")
+    selected = codes or run_command(default_codes, "读取自选 ETF 失败")
+    if not selected:
+        ConsolePresenter.print_warning("watchlist 中没有 ETF：请显式传代码，或先 fcli watchlist add <ETF代码>")
+        return
+    ConsolePresenter.print_info("正在获取 ETF 折溢价历史...")
+    records = run_command(_update_premium_history(selected, start_date), "更新 ETF 折溢价失败")
     saved = premium_service.last_save_succeeded
     _print_premium_table(records, saved=saved)
-    selected = codes or ["159659", "159612"]
     stats = run_command(_premium_stats(selected), "统计溢价百分位失败")
     if stats:
         _print_premium_stats(stats)

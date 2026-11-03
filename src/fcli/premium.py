@@ -227,3 +227,19 @@ premium_service = ETFPremiumService(
     store=ETFPremiumStore(),
     scraper=ETFPremiumScraper(http_client=_http, fund_nav_source=_fund_nav),
 )
+
+
+# ── v6：premium 默认 codes = watchlist 中的场内 ETF ──
+from fcli.codemap import code_mapper  # noqa: E402
+from fcli.models import AssetType  # noqa: E402
+from fcli.watchlist import watchlist_service  # noqa: E402
+
+
+async def default_codes() -> list[str]:
+    """watchlist 中 type==FUND 且场内（is_likely_listed）的 code；空返回 []。"""
+    assets = await watchlist_service.list_assets()
+    return [
+        a.code
+        for a in assets
+        if a.type == AssetType.FUND and code_mapper.is_likely_listed(a.code)
+    ]

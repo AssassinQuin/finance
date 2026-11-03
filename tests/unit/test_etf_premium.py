@@ -200,3 +200,35 @@ class TestGetPercentileStats:
         assert stats["159612"]["ytd"]["n"] == 2
         assert stats["159612"]["three_year"]["n"] == 5
         assert stats["159612"]["all"]["n"] == 5
+
+
+class TestDefaultCodes:
+    async def test_default_codes_filters_watchlist_etfs(self, monkeypatch):
+        """v6：premium 默认 codes = watchlist 中 type==FUND 且场内的代码。"""
+        from datetime import date as d
+
+        from fcli.models import Asset
+        from fcli import premium as prem
+
+        assets = [
+            Asset(code="513100", api_code="513100", name="纳指ETF", market="CN", type="FUND"),
+            Asset(code="003376", api_code="003376", name="场外债", market="CN", type="FUND"),  # OTC 不含
+            Asset(code="600519", api_code="sh600519", name="茅台", market="CN", type="STOCK"),
+        ]
+
+        class _FakeWL:
+            async def list_assets(self):
+                return assets
+
+        monkeypatch.setattr(prem, "watchlist_service", _FakeWL())
+        assert await prem.default_codes() == ["513100"]
+
+    async def test_default_codes_empty_watchlist(self, monkeypatch):
+        from fcli import premium as prem
+
+        class _FakeWL:
+            async def list_assets(self):
+                return []
+
+        monkeypatch.setattr(prem, "watchlist_service", _FakeWL())
+        assert await prem.default_codes() == []
