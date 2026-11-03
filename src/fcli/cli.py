@@ -151,6 +151,11 @@ async def _add_queries(codes: list[str]) -> None:
         await _add_by_code(code)
 
 
+async def _add(codes: list[str]) -> int:
+    """精确代码批量添加（兼容入口，测试用）。"""
+    return await watchlist_service.add_assets(codes)
+
+
 async def _add_by_code(code: str) -> None:
     """精确代码路径（探针补全基金 type/name；未知代码由 service 抛错，R12）。"""
     try:

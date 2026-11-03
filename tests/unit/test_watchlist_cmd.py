@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from fcli.commands.watchlist import _add, _query, _rm
+from fcli.cli import _add, _query, _rm
 from tests.unit.conftest import make_sample_asset, make_sample_quote
 
 
@@ -30,7 +30,7 @@ def mock_container():
 
 @pytest.fixture
 def mock_presenter():
-    with patch("fcli.commands.watchlist.ConsolePresenter") as mock:
+    with patch("fcli.cli.ConsolePresenter") as mock:
         yield mock
 
 
