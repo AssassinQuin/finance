@@ -4,7 +4,7 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 
 from fcli.models import Asset, AssetType, Market
-from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource, NavPoint
+from fcli.sources.fund_nav import FundNavQuoteSource, NavPoint
 
 # 构造 pingzhongdata 风格的 JS 响应(最新一条在数组末尾)
 PINGZHONGDATA_OK = (
@@ -95,7 +95,7 @@ class TestFetchBaseNav:
         """末条为「今日(CN)」时, 退到倒数第二条, 防止今日涨跌被重复计算。"""
         from zoneinfo import ZoneInfo
 
-        from fcli.utils.time_util import now_for_market
+        from fcli.times import now_for_market
 
         cn_today_ms = int(now_for_market(Market.CN).replace(tzinfo=ZoneInfo("Asia/Shanghai")).timestamp() * 1000)
         text = (
@@ -138,7 +138,7 @@ class TestDataKindEmission:
         from unittest.mock import AsyncMock, MagicMock
 
         from fcli.models import AssetType, DataKind, Market
-        from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource
+        from fcli.sources.fund_nav import FundNavQuoteSource
 
         src = FundNavQuoteSource.__new__(FundNavQuoteSource)
         src._http_client = MagicMock()

@@ -3,14 +3,17 @@ from typing import Annotated
 
 import typer
 
-from ..core import db
-from ..core.code_mapper import code_mapper
-from ..core.container import container
-from ..core.exceptions import AssetNotFoundError
-from ..models import Asset, AssetType, Quote
-from ..utils.command import run_command
-from ..utils.logger import get_logger
-from ..utils.presenter import ConsolePresenter
+from fcli import db
+from fcli.cache import file_cache
+from fcli.codemap import code_mapper
+from fcli.exceptions import AssetNotFoundError
+from fcli.history import history_service
+from fcli.logger import get_logger
+from fcli.models import Asset, AssetType, Quote
+from fcli.premium import premium_service
+from fcli.quotes import quote_service
+from fcli.render import ConsolePresenter, run_command
+from fcli.watchlist import watchlist_service
 
 logger = get_logger("fcli.watchlist")
 
@@ -37,11 +40,11 @@ def query_quotes(_ctx: typer.Context) -> None:
 
 async def _query():
     with ConsolePresenter.status("获取自选股行情..."):
-        assets = await container.watchlist_service.list_assets()
+        assets = await watchlist_service.list_assets()
         if not assets:
             ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
             return
-        quotes = await container.quote_service.fetch_all(assets)
+        quotes = await quote_service.fetch_all(assets)
         async with db.session():
             premium, _recorded = await asyncio.gather(
                 _latest_premiums(assets),
@@ -57,7 +60,7 @@ async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
     if not codes:
         return {}
     try:
-        records = await container.etf_premium_service.get_latest(codes)
+        records = await premium_service.get_latest(codes)
         return {r.etf_code: r.premium_rate for r in records}
     except Exception as e:  # 增强列失败不阻塞主行情
         logger.warning(f"premium lookup failed: {e}")
@@ -82,13 +85,13 @@ async def _cumulative_returns(assets: list[Asset], quotes: list[Quote]) -> dict[
 
 async def _base_nav_cached(asset: Asset) -> float | None:
     """added_at 基准净值（FileCache 30 天——added_at 固定，基准不变）。"""
-    cache = container.cache
+    cache = file_cache
     key = f"cumbase:{asset.code}"
     hit = await cache.async_get(key)
     if hit:
         return float(hit["nav"])
     try:
-        history = await container.fund_nav_source.fetch_nav_history(asset)
+        history = await premium_service._scraper._fund_nav_source.fetch_nav_history(asset)
     except Exception as e:
         logger.warning(f"nav history failed for {asset.code}: {e}")
         return None
@@ -104,7 +107,7 @@ async def _base_nav_cached(asset: Asset) -> float | None:
 async def _record_history_snapshot(quotes: list[Quote]) -> int:
     """行情快照落 asset_price_history（卖点分析底料；失败不阻塞展示）。"""
     try:
-        return await container.asset_history_service.record_from_quotes(quotes)
+        return await history_service.record_from_quotes(quotes)
     except Exception as e:
         logger.warning(f"history snapshot failed: {e}")
         return 0
@@ -140,7 +143,7 @@ async def _add_by_code(code: str) -> None:
     - 未知代码 → WatchlistService.add_assets 抛 AssetNotFoundError (R12)
     """
     try:
-        count = await container.watchlist_service.add_assets([code])
+        count = await watchlist_service.add_assets([code])
     except AssetNotFoundError as e:
         ConsolePresenter.print_error(str(e))
         return
@@ -157,7 +160,7 @@ async def _add_by_code(code: str) -> None:
 
 async def _add(codes: list[str]) -> int:
     """精确代码批量添加（保留向后兼容入口，供现有测试 / 调用方使用）。"""
-    return await container.watchlist_service.add_assets(codes)
+    return await watchlist_service.add_assets(codes)
 
 
 # ---------------------------------------------------------------------------
@@ -183,7 +186,7 @@ def rm(
 
 async def _rm(codes: list[str]) -> int:
     with ConsolePresenter.status("删除自选股..."):
-        return await container.watchlist_service.remove_assets(codes)
+        return await watchlist_service.remove_assets(codes)
 
 
 @app.command()
@@ -198,7 +201,7 @@ def ls():
 
 async def _ls():
     with ConsolePresenter.status("获取自选股列表..."):
-        assets = await container.watchlist_service.list_assets()
+        assets = await watchlist_service.list_assets()
     ConsolePresenter.print_asset_table(assets)
 
 
@@ -218,4 +221,4 @@ def clear():
 
 async def _clear() -> int:
     with ConsolePresenter.status("清空自选股..."):
-        return await container.watchlist_service.clear_all()
+        return await watchlist_service.clear_all()

@@ -2,13 +2,14 @@
 
 import asyncio
 
-from ...core.code_mapper import code_mapper
-from ...core.interfaces.source import QuoteSourceABC
-from ...infra.http_client import HttpClient
-from ...models import Asset, AssetType, Market, Quote
-from ...utils.calc import calc_change_percent
-from ...utils.logger import quote_logger as logger
-from ...utils.time_util import utcnow
+from fcli.calc import calc_change_percent
+from fcli.codemap import code_mapper
+from fcli.http import HttpClient
+from fcli.logger import quote_logger as logger
+from fcli.models import Asset, AssetType, Market, Quote
+from fcli.times import utcnow
+
+from . import QuoteSourceABC
 
 # ── 东财接口常量（v6：URL/字段不再进配置）──
 QUOTE_API_URL = "https://push2.eastmoney.com/api/qt/stock/get"

@@ -2,8 +2,8 @@
 
 import typer
 
-from .commands.market import app as market_app
-from .commands.watchlist import app as watchlist_app
+from fcli.commands.market import app as market_app
+from fcli.commands.watchlist import app as watchlist_app
 
 app = typer.Typer(
     name="fcli",
@@ -23,7 +23,7 @@ def main(ctx: typer.Context):
     if ctx.invoked_subcommand is not None:
         return
 
-    from .commands.watchlist import query_quotes
+    from fcli.commands.watchlist import query_quotes
 
     query_quotes(ctx)
 

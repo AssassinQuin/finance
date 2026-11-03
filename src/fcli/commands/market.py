@@ -7,11 +7,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from ..core import db
-from ..core.container import container
-from ..models import ETFPremiumHistory
-from ..utils.command import run_command
-from ..utils.presenter import ConsolePresenter
+from fcli import db
+from fcli.models import ETFPremiumHistory
+from fcli.premium import premium_service
+from fcli.render import ConsolePresenter, run_command
 
 app = typer.Typer(help="ETF 折溢价 (premium/history)", context_settings={"help_option_names": ["-h", "--help"]})
 
@@ -33,7 +32,7 @@ def premium(
     ConsolePresenter.print_info("正在获取 ETF 折溢价历史...")
     start_date = date.fromisoformat(since) if since else None
     records = run_command(_update_premium_history(codes, start_date), "更新 ETF 折溢价失败")
-    saved = bool(container.etf_premium_service.last_save_succeeded)
+    saved = bool(premium_service.last_save_succeeded)
     _print_premium_table(records, saved=saved)
     selected = codes or ["159659", "159612"]
     stats = run_command(_premium_stats(selected), "统计溢价百分位失败")
@@ -62,7 +61,7 @@ def history(
 
 async def _premium_stats(codes: list[str]) -> dict[str, dict]:
     async with db.session():
-        return await container.etf_premium_service.get_percentile_stats(codes)
+        return await premium_service.get_percentile_stats(codes)
 
 
 def _print_premium_stats(stats: dict[str, dict]) -> None:
@@ -111,7 +110,7 @@ def _print_history_summary(result: dict[str, int]) -> None:
 
 async def _update_premium_history(codes: list[str] | None, since: date | None) -> list[ETFPremiumHistory]:
     async with db.session():
-        return await container.etf_premium_service.update_history(codes, start_date=since)
+        return await premium_service.update_history(codes, start_date=since)
 
 
 def _print_premium_table(records: list[ETFPremiumHistory], *, saved: bool = True) -> None:

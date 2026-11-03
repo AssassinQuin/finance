@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock
 
 from fcli.models import Asset, AssetType, Market, Quote
-from fcli.services.watchlist_service import WatchlistService
+from fcli.watchlist import WatchlistService
 
 
 def _probe_returning(quote: Quote | None) -> AsyncMock:
@@ -135,7 +135,7 @@ class TestResolveType:
 
 class TestAddAssets:
     async def test_ambiguous_fund_is_probed_and_added(self, tmp_path, monkeypatch):
-        from fcli.core import storage as storage_module
+        from fcli import watchlist as storage_module
 
         monkeypatch.setattr(storage_module.FileStorage, "__init__", lambda self: _init_storage(self, tmp_path))
 
@@ -160,7 +160,7 @@ class TestAddAssets:
         assert assets[0].name == "国泰黄金联接A"
 
     async def test_non_ambiguous_stock_not_probed(self, tmp_path, monkeypatch):
-        from fcli.core import storage as storage_module
+        from fcli import watchlist as storage_module
 
         monkeypatch.setattr(storage_module.FileStorage, "__init__", lambda self: _init_storage(self, tmp_path))
 

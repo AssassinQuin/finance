@@ -13,17 +13,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from fcli.core.code_mapper import code_mapper
-from fcli.core.interfaces.source import QuoteSourceABC
+from fcli.codemap import code_mapper
 from fcli.models import Asset, AssetType, DataKind, Market, Quote
-from fcli.services.quote_registry import SourceRegistry
-from fcli.services.quote_service import QuoteService
+from fcli.quotes import QuoteService, SourceRegistry
+from fcli.sources import QuoteSourceABC
 
 
 @pytest.fixture(autouse=True)
 def _silence_quote_logger():
     """隔离 quote_service 内部 logger（LogContext 位置参数是既有问题，不在本次范围）。"""
-    with patch("fcli.services.quote_service.logger"):
+    with patch("fcli.quotes.logger"):
         yield
 
 
@@ -202,7 +201,7 @@ class TestSchemaFailureCounter:
             stock_single=lambda a: _quote(a.code, 0.0),
             fund_single=lambda a: _quote(a.code, 1.24, "daily_nav"),
         )
-        with patch("fcli.services.quote_service.logger") as log_mock:
+        with patch("fcli.quotes.logger") as log_mock:
             for _ in range(3):
                 await svc.fetch_single(_asset("163806"))
             assert log_mock.error.called
@@ -241,7 +240,7 @@ class TestChainExhaustedVisibility:
     async def test_exhausted_assets_logged(self):
         """[Important] 全链失败的资产必须 warning 汇总（R12）。"""
         svc, _, _ = _make_service()  # 两源都返回 None
-        with patch("fcli.services.quote_service.logger") as log_mock:
+        with patch("fcli.quotes.logger") as log_mock:
             q = await svc.fetch_single(_asset("999999"))
             assert q is None
             warnings = [str(c) for c in log_mock.warning.call_args_list]
@@ -256,7 +255,7 @@ class TestGroupPartialPreservation:
             fund_all=lambda assets: (_ for _ in ()).throw(RuntimeError("net down")),
         )
         svc._config.datasource.fallback_enabled = False
-        with patch("fcli.services.quote_service.logger") as log_mock:
+        with patch("fcli.quotes.logger") as log_mock:
             quotes = await svc.fetch_all([_asset("159612"), _asset("163806")])
         assert {q.code for q in quotes} == {"159612"}  # 源1 结果保留
         assert log_mock.error.called  # R12：异常显性化
@@ -267,9 +266,9 @@ class TestStructuredLogging:
         """[hotfix] LogContext 必须走 context= 关键字；位置参数触发 % 格式化 TypeError。"""
         import logging as std_logging
 
-        from fcli.utils.logger import quote_logger as real_logger
+        from fcli.logger import quote_logger as real_logger
 
-        monkeypatch.setattr("fcli.services.quote_service.logger", real_logger)
+        monkeypatch.setattr("fcli.quotes.logger", real_logger)
         with caplog.at_level(std_logging.INFO, logger="fcli.quote"):
             svc, _, _ = _make_service()
             await svc._save_quote(_quote("003376", 1.37, "daily_nav"), "fund_nav")

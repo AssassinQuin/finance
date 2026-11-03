@@ -2,7 +2,7 @@ import re
 from datetime import datetime, time, timezone
 from zoneinfo import ZoneInfo
 
-from fcli.core.config import config
+from fcli.config import config
 from fcli.models import Market
 
 MONTH_FORMAT = "%Y-%m"

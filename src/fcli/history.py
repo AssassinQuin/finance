@@ -1,22 +1,22 @@
-"""AssetHistoryService —— 自选资产历史价格/净值记录（卖点分析底料）.
+"""自选资产价格/净值历史域：自动记录 + 回填（原 service/store 合并）。"""
 
-写入路径（spec: 用户 2026-10-31 需求）：
-1. market history 回填：场外=pingzhongdata 净值全史；场内/指数=双源日 K 收盘
-2. run.py 行情快照：当日价 upsert（同日覆盖，market history 后跑修正为真收盘）
-
-映射规则：
-- 场外基金 ESTIMATE（盘中估值）不入库——估值≠净值，分析序列只收真实净值/收盘
-- 场外基金 DAILY_NAV → nav 点；场内/指数 REALTIME → close 快照点
-"""
+from __future__ import annotations
 
 from datetime import date
 
-from ..core.code_mapper import code_mapper
-from ..core.stores.asset_price_history import AssetPriceHistoryStore
-from ..models import Asset, AssetPricePoint, AssetType, DataKind, Quote
-from ..utils.logger import get_logger
-from .scrapers.etf_premium_scraper import ETFPremiumScraper
-from .scrapers.fund_nav_quote_source import FundNavQuoteSource
+from fcli import db
+from fcli.codemap import code_mapper
+from fcli.logger import get_logger
+from fcli.models import Asset, AssetPricePoint, AssetType, DataKind, Quote
+
+_UPSERT_SQL = """
+    INSERT INTO asset_price_history (code, trade_date, price, data_kind, source)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (code, trade_date) DO UPDATE SET
+        price     = excluded.price,
+        data_kind = excluded.data_kind,
+        source    = excluded.source
+"""
 
 logger = get_logger(__name__)
 
@@ -98,3 +98,74 @@ class AssetHistoryService:
     async def summary(self, codes: list[str]) -> list[dict]:
         """每只资产的行数与日期范围。"""
         return await self._store.get_summary(codes)
+
+
+# ── AssetPriceHistoryStore（原 core/stores/asset_price_history.py）──
+
+
+class AssetPriceHistoryStore:
+    """asset_price_history 单表 upsert + 查询（SQLite；db.init 自动建表）."""
+
+    @staticmethod
+    def _row_to_model(row: dict) -> AssetPricePoint:
+        return AssetPricePoint(
+            code=row["code"],
+            trade_date=date.fromisoformat(str(row["trade_date"])),
+            price=float(row["price"]),
+            data_kind=row["data_kind"],
+            source=row.get("source") or "",
+        )
+
+    async def upsert_batch(self, points: list[AssetPricePoint]) -> int:
+        """批量 upsert（同 code 同日覆盖）；返回写入行数。失败返回 0（R12 由调用方 warning）。"""
+        if not points:
+            return 0
+        args_list = [(p.code, p.trade_date.isoformat(), p.price, p.data_kind, p.source) for p in points]
+        try:
+            return await db.execute_many(_UPSERT_SQL, args_list)
+        except Exception as exc:
+            logger.error(f"Failed to upsert {len(points)} price points: {exc}")
+            return 0
+
+    async def get_history(self, code: str, since: date | None = None) -> list[AssetPricePoint]:
+        if since:
+            rows = await db.fetch_all(
+                "SELECT * FROM asset_price_history WHERE code = ? AND trade_date >= ? ORDER BY trade_date",
+                code,
+                since.isoformat(),
+            )
+        else:
+            rows = await db.fetch_all(
+                "SELECT * FROM asset_price_history WHERE code = ? ORDER BY trade_date",
+                code,
+            )
+        return [self._row_to_model(r) for r in rows]
+
+    async def get_summary(self, codes: list[str]) -> list[dict]:
+        """每只资产的行数与日期范围（命令输出用）。"""
+        if not codes:
+            return []
+        placeholders = ", ".join("?" for _ in codes)
+        return await db.fetch_all(
+            f"""
+            SELECT code, COUNT(*) AS n, MIN(trade_date) AS first_date, MAX(trade_date) AS last_date
+            FROM asset_price_history
+            WHERE code IN ({placeholders})
+            GROUP BY code
+            """,
+            *codes,
+        )
+
+
+# ── 模块级单例 ──
+from fcli.http import HttpClient  # noqa: E402
+from fcli.kline import ETFPremiumScraper  # noqa: E402
+from fcli.premium import premium_service  # noqa: E402
+from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
+
+_http = HttpClient()
+history_service = AssetHistoryService(
+    store=AssetPriceHistoryStore(),
+    fund_nav_source=FundNavQuoteSource(http_client=_http),
+    kline_scraper=premium_service._scraper,
+)

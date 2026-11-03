@@ -5,9 +5,9 @@ from io import StringIO
 
 from rich.console import Console
 
+from fcli import render as quote_presenter
 from fcli.models import AssetType, DataKind, Market, Quote
-from fcli.utils import quote_presenter
-from fcli.utils.quote_presenter import QuotePresenter
+from fcli.render import QuotePresenter
 
 
 def _quote(code: str, price: float, data_kind: DataKind = DataKind.REALTIME) -> Quote:

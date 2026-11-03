@@ -2,8 +2,8 @@
 
 from datetime import datetime
 
-from fcli.core.interfaces.source import QuoteSourceABC
 from fcli.models import Asset, AssetType, DataKind, Market, Quote
+from fcli.sources import QuoteSourceABC
 
 
 class _StubSource(QuoteSourceABC):

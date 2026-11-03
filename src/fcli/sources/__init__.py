@@ -1,30 +1,26 @@
-"""Data Source Abstract Interfaces.
-
-Defines contracts for data source services.
-"""
+"""行情源子包：每源一文件，能力声明式接口统一在本包。"""
 
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar
 
-from ...models import DataKind
+from fcli.models import DataKind
 
 if TYPE_CHECKING:
-    from ...models import Asset, Quote
+    from fcli.models import Asset, Quote
 
 
-class DataSourceABC(ABC):
-    """Abstract base class for all data sources."""
+class QuoteSourceABC(ABC):
+    """行情源能力接口：name + supports + validate + fetch。
+
+    data_kinds 声明该源产出的数据种类（realtime/estimate/daily_nav）。
+    """
+
+    data_kinds: ClassVar[set[DataKind]] = {DataKind.REALTIME}
 
     @property
     @abstractmethod
     def name(self) -> str:
-        pass
-
-
-class QuoteSourceABC(DataSourceABC):
-    """Abstract base class for quote sources（能力声明版）."""
-
-    data_kinds: ClassVar[set[DataKind]] = {DataKind.REALTIME}
+        """源名（quote_priority 配置引用）。"""
 
     async def supports(self, asset: "Asset") -> bool:
         """该源是否受理此资产；默认全部受理，子类按自身规则覆写。"""
@@ -46,7 +42,15 @@ class QuoteSourceABC(DataSourceABC):
         pass
 
 
+from .eastmoney import EastmoneyQuoteSource  # noqa: E402
+from .etf88 import Etf88EstimateSource  # noqa: E402
+from .fund_nav import FundNavQuoteSource  # noqa: E402
+from .sina import SinaQuoteSource  # noqa: E402
+
 __all__ = [
-    "DataSourceABC",
     "QuoteSourceABC",
+    "EastmoneyQuoteSource",
+    "SinaQuoteSource",
+    "Etf88EstimateSource",
+    "FundNavQuoteSource",
 ]

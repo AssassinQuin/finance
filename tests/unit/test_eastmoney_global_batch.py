@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fcli.models import Asset, AssetType, Market
-from fcli.services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
+from fcli.sources.eastmoney import EastmoneyQuoteSource
 
 
 def _make_source(batch_payload: dict) -> EastmoneyQuoteSource:
@@ -59,7 +59,7 @@ class TestBatchExceptionLogging:
     async def test_network_exception_logged_not_swallowed(self):
         """[Important] 源内 gather 的异常必须留痕（R12），返回空但不静默。"""
 
-        from fcli.services.scrapers import eastmoney_quote_source as mod
+        from fcli.sources import eastmoney as mod
 
         src = _make_source({})
         src._http_client.fetch = AsyncMock(side_effect=RuntimeError("timeout"))

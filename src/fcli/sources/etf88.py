@@ -11,10 +11,11 @@ strategy_type_name=溯源元数据。盘中未公布字段值为字符串 "---"�
 import asyncio
 from datetime import date, datetime
 
-from ...core.interfaces.source import QuoteSourceABC
-from ...infra.http_client import HttpClient
-from ...models import Asset, AssetType, DataKind, Quote
-from ...utils.logger import quote_logger as logger
+from fcli.http import HttpClient
+from fcli.logger import quote_logger as logger
+from fcli.models import Asset, AssetType, DataKind, Quote
+
+from . import QuoteSourceABC
 
 _STALE_DAYS = 10
 

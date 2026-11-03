@@ -2,11 +2,10 @@
 
 from datetime import date
 
-from fcli.core.code_mapper import code_mapper
+from fcli.codemap import code_mapper
+from fcli.logger import get_logger
 from fcli.models import Asset, ETFPremiumHistory, Market
-from fcli.utils.logger import get_logger
-
-from .fund_nav_quote_source import FundNavQuoteSource
+from fcli.sources.fund_nav import FundNavQuoteSource
 
 logger = get_logger(__name__)
 

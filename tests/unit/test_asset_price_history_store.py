@@ -4,8 +4,8 @@ from datetime import date
 
 import pytest
 
-from fcli.core import db
-from fcli.core.stores.asset_price_history import AssetPriceHistoryStore
+from fcli import db
+from fcli.history import AssetPriceHistoryStore
 from fcli.models import AssetPricePoint
 
 

@@ -37,7 +37,7 @@ _conn: aiosqlite.Connection | None = None
 
 
 def _default_path() -> Path:
-    from .config import config
+    from fcli.config import config
 
     if config.db_path:
         return Path(config.db_path)

@@ -6,15 +6,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ...models import Asset, Market, Quote
+    from fcli.models import Asset, Market, Quote
 
-from ...core.code_mapper import code_mapper
-from ...core.interfaces.source import QuoteSourceABC
-from ...infra.http_client import HttpClient
-from ...models import Asset, AssetType, Market
-from ...utils.calc import calc_change_percent
-from ...utils.logger import quote_logger as logger
-from ...utils.time_util import utcnow
+from fcli.calc import calc_change_percent
+from fcli.codemap import code_mapper
+from fcli.http import HttpClient
+from fcli.logger import quote_logger as logger
+from fcli.models import Asset, AssetType, Market
+from fcli.times import utcnow
+
+from . import QuoteSourceABC
 
 CN_QUOTE_URL = "https://hq.sinajs.cn/list={code}"
 SINA_REFERER = "https://finance.sina.com.cn"
@@ -117,7 +118,7 @@ class SinaQuoteSource(QuoteSourceABC):
             return []
 
     def _parse_data(self, asset: Asset, data_str: str, market: Market) -> Quote | None:
-        from ...models import Quote
+        from fcli.models import Quote
 
         fm = SINA_FIELD_MAPS.get(market)
         if fm is None:

@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 from fcli.models import Asset, AssetType, DataKind, Market
-from fcli.services.scrapers.etf88_estimate_source import Etf88EstimateSource
+from fcli.sources.etf88 import Etf88EstimateSource
 
 _VALID = {
     "code": 200,

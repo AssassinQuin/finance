@@ -2,7 +2,7 @@
 
 import logging
 
-from fcli.utils.logger import LogContext, quote_logger
+from fcli.logger import LogContext, quote_logger
 
 
 class TestContextRendering:

@@ -2,10 +2,10 @@ from datetime import date
 
 import pytest
 
+from fcli.kline import ETFPremiumScraper
 from fcli.models import Asset, AssetType, ETFPremiumHistory, Market
-from fcli.services.etf_premium_service import ETFPremiumService
-from fcli.services.scrapers.etf_premium_scraper import ETFPremiumScraper
-from fcli.services.scrapers.fund_nav_quote_source import NavPoint
+from fcli.premium import ETFPremiumService
+from fcli.sources.fund_nav import NavPoint
 
 
 class FakeHttpClient:
@@ -155,7 +155,7 @@ async def test_etf_premium_service_exposes_whether_history_was_saved():
 async def test_etf_premium_requests_are_sequential_to_avoid_source_rate_limits():
     import asyncio
 
-    from fcli.services.scrapers.etf_premium_scraper import gather_premium_history
+    from fcli.kline import gather_premium_history
 
     class SequentialProbeScraper:
         def __init__(self) -> None:
@@ -199,7 +199,7 @@ def _rows(code: str, rates_dates: list[tuple[str, float]]) -> list[ETFPremiumHis
 
 class TestPercentileRank:
     def test_percentile_rank_basic(self):
-        from fcli.services.etf_premium_service import percentile_rank
+        from fcli.premium import percentile_rank
 
         # CDF 语义（含自身）：5.0 是 [1,2,5,3] 最大值 → 100%
         assert percentile_rank(5.0, [1.0, 2.0, 5.0, 3.0]) == 100.0
@@ -208,14 +208,14 @@ class TestPercentileRank:
         assert percentile_rank(9.9, [1.0, 2.0]) == 100.0
 
     def test_percentile_rank_empty_returns_none(self):
-        from fcli.services.etf_premium_service import percentile_rank
+        from fcli.premium import percentile_rank
 
         assert percentile_rank(1.0, []) is None
 
 
 class TestGetPercentileStats:
     def _make_svc(self, records):
-        from fcli.services.etf_premium_service import ETFPremiumService
+        from fcli.premium import ETFPremiumService
 
         svc = ETFPremiumService.__new__(ETFPremiumService)
         svc._store = FakeStatsStore(records)

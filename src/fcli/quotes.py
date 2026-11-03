@@ -6,18 +6,24 @@
 - fund_source 特殊参数与 GLOBAL 批量内联代码已删除（后者移入 EastmoneyQuoteSource）
 """
 
+from __future__ import annotations
+
 import asyncio
 from datetime import datetime
 
-from ..core.cache_strategy import CacheStrategyBase
-from ..core.config import Settings
-from ..core.interfaces.cache import CacheABC
-from ..infra.http_client import HttpClient
-from ..models import Asset, DataKind, Quote
-from ..utils.logger import LogContext
-from ..utils.logger import quote_logger as logger
-from ..utils.time_util import is_trading_hours
-from .quote_registry import SourceRegistry
+from fcli.cache import AssetTypeCacheStrategy, CacheABC, CacheStrategyBase, FileCache
+from fcli.config import Settings
+from fcli.http import HttpClient
+from fcli.logger import LogContext
+from fcli.logger import quote_logger as logger
+from fcli.models import Asset, DataKind, Quote
+from fcli.sources import (
+    EastmoneyQuoteSource,
+    Etf88EstimateSource,
+    FundNavQuoteSource,
+    SinaQuoteSource,
+)
+from fcli.times import is_trading_hours
 
 _SCHEMA_ALERT_THRESHOLD = 3
 
@@ -225,3 +231,53 @@ class QuoteService:
             "volume": quote.volume,
             "extra": dict(quote.extra) if quote.extra else {},
         }
+
+
+# ── SourceRegistry（原 services/quote_registry.py）──
+
+
+class SourceRegistry:
+    """行情源注册表。
+
+    sources 注册序仅作兜底排序；candidates 的顺序以 priority（配置
+    quote_priority）为准，未列入 priority 的源排在链尾（按注册序）。
+    """
+
+    def __init__(self, sources: list[QuoteSourceABC], priority: list[str]):
+        self._sources = list(sources)
+        self._priority = list(priority)
+
+    def _ordered(self) -> list[QuoteSourceABC]:
+        rank = {name: i for i, name in enumerate(self._priority)}
+        return sorted(self._sources, key=lambda s: (rank.get(s.name, len(rank)),))
+
+    async def candidates(self, asset: Asset) -> list[QuoteSourceABC]:
+        """返回受理该资产的源链（有序）。supports 抛异常视为不受理并留痕。"""
+        chain = []
+        for source in self._ordered():
+            try:
+                if await source.supports(asset):
+                    chain.append(source)
+            except Exception as e:  # R12：不静默吞
+                logger.warning(f"supports() failed for source={source.name} asset={asset.code}: {e}")
+        return chain
+
+
+# ── 模块级单例（替代原 DI 容器装配）──
+_http = HttpClient()
+_settings = Settings()
+quote_service = QuoteService(
+    cache=FileCache(),
+    config=_settings,
+    http_client=_http,
+    cache_strategy=AssetTypeCacheStrategy.from_config(_settings),
+    registry=SourceRegistry(
+        sources=[
+            EastmoneyQuoteSource(http_client=_http),
+            SinaQuoteSource(http_client=_http),
+            Etf88EstimateSource(http_client=_http),
+            FundNavQuoteSource(http_client=_http),
+        ],
+        priority=_settings.quote_priority,
+    ),
+)

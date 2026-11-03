@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
 from fcli.models import Asset, AssetType, Market
-from fcli.services.quote_registry import SourceRegistry
+from fcli.quotes import SourceRegistry
 
 
 def _src(name: str, supported: bool) -> MagicMock:

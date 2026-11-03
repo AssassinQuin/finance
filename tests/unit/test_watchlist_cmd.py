@@ -8,19 +8,23 @@ from fcli.commands.watchlist import _add, _clear, _ls, _query, _rm
 from tests.unit.conftest import make_sample_asset, make_sample_quote
 
 
-def _make_session_mock():
-    session_mock = MagicMock()
-    session_mock.return_value.__aenter__ = AsyncMock(return_value=None)
-    session_mock.return_value.__aexit__ = AsyncMock(return_value=False)
-    return session_mock
-
-
 @pytest.fixture
 def mock_container():
-    with patch("fcli.commands.watchlist.container") as mock:
-        mock.session = _make_session_mock()
-        mock.watchlist_service = AsyncMock()
-        mock.quote_service = AsyncMock()
+    """v6：container 已删，patch commands 模块内的域单例名。"""
+    mock = MagicMock()
+    mock.watchlist_service = AsyncMock()
+    mock.quote_service = AsyncMock()
+    mock.premium_service = AsyncMock()
+    mock.history_service = AsyncMock()
+    mock.file_cache = MagicMock()
+    with patch.multiple(
+        "fcli.commands.watchlist",
+        watchlist_service=mock.watchlist_service,
+        quote_service=mock.quote_service,
+        premium_service=mock.premium_service,
+        history_service=mock.history_service,
+        file_cache=mock.file_cache,
+    ):
         yield mock
 
 

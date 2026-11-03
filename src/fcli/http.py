@@ -6,8 +6,8 @@ from typing import Any, TypeVar
 
 import aiohttp
 
-from ..core.config import config
-from ..utils.logger import get_logger
+from fcli.config import config
+from fcli.logger import get_logger
 
 logger = get_logger("fcli.http")
 

@@ -68,7 +68,7 @@ def _resolve_level() -> int:
     level_str = os.environ.get("FCLI_LOG_LEVEL", "").upper()
     if not level_str:
         try:
-            from ..core.config import config
+            from core.config import config
 
             level_str = config.log_level.upper()
         except Exception:

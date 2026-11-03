@@ -1,13 +1,17 @@
-"""Watchlist service for managing user's tracked assets."""
+"""自选持仓域：watchlist.json 管理（原 service + FileStorage 合并）。"""
 
 from __future__ import annotations
 
-from ..core.code_mapper import code_mapper
-from ..core.interfaces.source import QuoteSourceABC
-from ..core.interfaces.storage import StorageABC
-from ..core.storage import FileStorage
-from ..models import Asset, AssetType
-from ..utils.logger import get_logger
+import asyncio
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from fcli.codemap import code_mapper
+from fcli.logger import get_logger
+from fcli.models import Asset, AssetType
+from fcli.sources import QuoteSourceABC
 
 logger = get_logger("fcli.watchlist")
 
@@ -96,3 +100,92 @@ class WatchlistService:
     async def clear_all(self) -> int:
         """Clear all assets from watchlist. Returns count cleared."""
         return await self._storage.clear()
+
+
+# ── FileStorage（原 core/storage.py）──
+
+
+class FileStorage:
+    def __init__(self):
+        self.storage_dir = Path.home() / ".fcli"
+        self.storage_file = self.storage_dir / "watchlist.json"
+        self._ensure_storage_dir()
+
+    def _ensure_storage_dir(self):
+        self.storage_dir.mkdir(parents=True, exist_ok=True)
+
+    def _atomic_write(self, data: dict):
+        fd, temp_path = tempfile.mkstemp(dir=self.storage_dir, prefix="watchlist_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False, default=str)
+            os.replace(temp_path, self.storage_file)
+        except Exception:
+            if os.path.exists(temp_path):
+                os.unlink(temp_path)
+            raise
+
+    def _read_json(self) -> dict:
+        if not self.storage_file.exists():
+            return {"assets": []}
+        try:
+            with open(self.storage_file, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return {"assets": []}
+
+    async def load(self) -> list[Asset]:
+        data = await asyncio.to_thread(self._read_json)
+        assets = []
+        for asset_dict in data.get("assets", []):
+            try:
+                assets.append(Asset(**asset_dict))
+            except Exception:
+                continue
+        return assets
+
+    async def save(self, assets: list[Asset]):
+        data = {"assets": [asset.model_dump() for asset in assets]}
+        await asyncio.to_thread(self._atomic_write, data)
+
+    async def add(self, asset: Asset) -> bool:
+        assets = await self.load()
+        if any(a.code == asset.code for a in assets):
+            return False
+        assets.append(asset)
+        await self.save(assets)
+        return True
+
+    async def remove(self, code: str) -> bool:
+        assets = await self.load()
+        original_count = len(assets)
+        assets = [a for a in assets if a.code != code]
+        if len(assets) < original_count:
+            await self.save(assets)
+            return True
+        return False
+
+    async def get(self, code: str) -> Asset | None:
+        assets = await self.load()
+        for asset in assets:
+            if asset.code == code:
+                return asset
+        return None
+
+    async def clear(self) -> int:
+        assets = await self.load()
+        count = len(assets)
+        if count > 0:
+            await self.save([])
+        return count
+
+
+# ── 模块级单例 ──
+from fcli.http import HttpClient  # noqa: E402
+from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
+
+_http = HttpClient()
+watchlist_service = WatchlistService(
+    storage=FileStorage(),
+    fund_probe=FundNavQuoteSource(http_client=_http),
+)

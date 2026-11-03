@@ -2,7 +2,7 @@
 
 import pytest
 
-from fcli.core.code_mapper import code_mapper
+from fcli.codemap import code_mapper
 from fcli.models import AssetType, Market
 
 

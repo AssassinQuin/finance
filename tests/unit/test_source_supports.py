@@ -1,9 +1,9 @@
 """各源 supports 能力矩阵测试。"""
 
 from fcli.models import Asset, AssetType, DataKind, Market
-from fcli.services.scrapers.eastmoney_quote_source import EastmoneyQuoteSource
-from fcli.services.scrapers.fund_nav_quote_source import FundNavQuoteSource
-from fcli.services.scrapers.sina_quote_source import SinaQuoteSource
+from fcli.sources.eastmoney import EastmoneyQuoteSource
+from fcli.sources.fund_nav import FundNavQuoteSource
+from fcli.sources.sina import SinaQuoteSource
 
 
 def _asset(code, market=Market.CN, type_=AssetType.STOCK) -> Asset:

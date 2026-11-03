@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
-from ...core.interfaces.source import QuoteSourceABC
-from ...infra.http_client import HttpClient
-from ...models import Asset, AssetType, DataKind, Market, Quote
-from ...utils.logger import quote_logger as logger
-from ...utils.time_util import now_for_market, utcnow
+from fcli.http import HttpClient
+from fcli.logger import quote_logger as logger
+from fcli.models import Asset, AssetType, DataKind, Market, Quote
+from fcli.times import now_for_market, utcnow
+
+from . import QuoteSourceABC
 
 # pingzhongdata 是 JS 文件，Data_netWorthTrend 为净值历史数组
 _NET_WORTH_RE = re.compile(r"var\s+Data_netWorthTrend\s*=\s*(\[.*?\]);", re.S)

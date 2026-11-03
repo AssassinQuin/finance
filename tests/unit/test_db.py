@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from fcli.core import db
+from fcli import db
 
 
 async def test_init_creates_missing_dir_and_file(tmp_path: Path):

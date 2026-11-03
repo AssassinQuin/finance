@@ -3,8 +3,8 @@
 from datetime import date, datetime
 from unittest.mock import AsyncMock, MagicMock
 
+from fcli.history import AssetHistoryService
 from fcli.models import Asset, AssetType, DataKind, Market, Quote
-from fcli.services.asset_history_service import AssetHistoryService
 
 
 def _asset(code, type_=AssetType.FUND) -> Asset:
@@ -68,7 +68,7 @@ class TestRecordFromQuotes:
 
 class TestBackfill:
     async def test_otc_fund_uses_nav_history(self):
-        from fcli.services.scrapers.fund_nav_quote_source import NavPoint
+        from fcli.sources.fund_nav import NavPoint
 
         nav = [NavPoint(nav=1.0, date=date(2026, 1, 5)), NavPoint(nav=1.1, date=date(2026, 1, 6))]
         svc = _make_service(nav_history=nav)
