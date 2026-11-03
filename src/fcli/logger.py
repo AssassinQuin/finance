@@ -12,14 +12,11 @@ import os
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 from rich.logging import RichHandler
 
-# 默认日志格式（RichHandler 自带时间/级别/名字渲染，message 保持简洁）
 DEFAULT_FORMAT = "%(message)s"
-
 _CONFIGURED = False
 
 
@@ -52,16 +49,8 @@ class LogContext:
         if self.error:
             parts.append(f"error={self.error}")
         if self.extra:
-            parts.extend(f"{k}={v}" for k, v in self.extra.items())
+            parts.extend((f"{k}={v}" for k, v in self.extra.items()))
         return " ".join(parts)
-
-    # 兼容旧字段名（to_dict 曾被外部用于 JSON 渲染）
-    def to_dict(self) -> dict[str, Any]:
-        result = {"operation": self.operation, "timestamp": datetime.now().isoformat()}
-        kv = self.to_kv()
-        if kv:
-            result["context"] = kv
-        return result
 
 
 def _resolve_level() -> int:
@@ -82,11 +71,7 @@ def configure_logging() -> None:
     global _CONFIGURED
     if _CONFIGURED:
         return
-    handler = RichHandler(
-        rich_tracebacks=True,
-        show_path=False,
-        markup=False,
-    )
+    handler = RichHandler(rich_tracebacks=True, show_path=False, markup=False)
     handler.setFormatter(logging.Formatter(DEFAULT_FORMAT))
     root = logging.getLogger()
     root.setLevel(_resolve_level())
@@ -111,7 +96,7 @@ class StructuredLogger:
 
     def _log(self, level: int, message: str, *args, context: LogContext | None = None, **kwargs):
         rendered = self._render(message, context)
-        if args:  # 允许常规 % 格式化参数
+        if args:
             rendered = rendered % args
         self.logger.log(level, rendered, **kwargs)
 
@@ -135,7 +120,6 @@ class StructuredLogger:
         """计时上下文管理器"""
         start_time = time.time()
         context = LogContext(operation=operation, **context_kwargs)
-
         try:
             yield context
         except Exception as e:
@@ -147,10 +131,7 @@ class StructuredLogger:
             self.info(f"{operation} completed", context)
 
 
-# 预定义的日志器
 quote_logger = StructuredLogger("fcli.quote")
-cache_logger = StructuredLogger("fcli.cache")
-http_logger = StructuredLogger("fcli.http")
 
 
 def get_logger(name: str) -> StructuredLogger:

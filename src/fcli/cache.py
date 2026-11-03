@@ -16,12 +16,16 @@ class CacheABC:
     """缓存接口（原 core/interfaces/cache.py；v6 内联）。"""
 
     def get(self, key: str) -> "dict[str, Any] | None": ...
+
     def set(self, key: str, data: dict, ttl: int = 300) -> None: ...
+
     def delete(self, key: str) -> None: ...
+
     def clear(self) -> None: ...
+
     async def async_get(self, key: str) -> "dict[str, Any] | None": ...
+
     async def async_set(self, key: str, data: dict, ttl: int = 300) -> None: ...
-    async def async_delete(self, key: str) -> None: ...
 
 
 logger = get_logger("fcli.cache")
@@ -83,17 +87,6 @@ class FileCache(CacheABC):
         self.set(key, data, ttl)
         await self._async_save()
 
-    async def async_delete(self, key: str):
-        self.delete(key)
-        await self._async_save()
-
-    async def async_clear(self):
-        self.clear()
-        await self._async_save()
-
-
-# ── 缓存策略（原 core/cache_strategy.py）──
-
 
 class CacheStrategyBase(ABC):
     """缓存策略抽象基类."""
@@ -150,5 +143,4 @@ class AssetTypeCacheStrategy(CacheStrategyBase):
         )
 
 
-# ── 模块级单例 ──
 file_cache = FileCache()

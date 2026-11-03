@@ -10,7 +10,6 @@ from fcli.config import config
 from fcli.logger import get_logger
 
 logger = get_logger("fcli.http")
-
 T = TypeVar("T")
 
 
@@ -26,19 +25,19 @@ class HttpClient:
             if loop is None or loop.is_closed():
                 return
             if loop.is_running():
-                if self.session and not self.session.closed:
+                if self.session and (not self.session.closed):
                     loop.create_task(self._async_close())
                 return
-            if self.session and not self.session.closed:
+            if self.session and (not self.session.closed):
                 loop.run_until_complete(self._async_close())
         except Exception as e:
             logger.debug(f"Error during HTTP client cleanup: {e}")
 
     async def _async_close(self):
-        if self.session and not self.session.closed:
+        if self.session and (not self.session.closed):
             connector = self.session.connector
             await self.session.close()
-            if connector and not connector.closed:
+            if connector and (not connector.closed):
                 await connector.close()
             self.session = None
             logger.debug("HTTP client session closed")
@@ -51,14 +50,10 @@ class HttpClient:
                 "Accept-Language": "en-US,en;q=0.5",
             }
             connector = aiohttp.TCPConnector(
-                ssl=False,
-                limit=config.http_max_connections,
-                limit_per_host=config.http_max_per_host,
+                ssl=False, limit=config.http_max_connections, limit_per_host=config.http_max_per_host
             )
             self.session = aiohttp.ClientSession(
-                connector=connector,
-                headers=headers,
-                timeout=aiohttp.ClientTimeout(total=config.http_timeout or 30),
+                connector=connector, headers=headers, timeout=aiohttp.ClientTimeout(total=config.http_timeout or 30)
             )
         return self.session
 
@@ -76,7 +71,6 @@ class HttpClient:
     ) -> Any:
         if self._semaphore is None:
             self._semaphore = asyncio.Semaphore(config.http_max_concurrent or 10)
-
         async with self._semaphore:
             return await self._fetch_internal(
                 url, params, text_mode, binary_mode, follow_redirects, use_proxy, headers, encoding, timeout
@@ -95,25 +89,20 @@ class HttpClient:
         timeout: float | None = None,
     ) -> Any:
         session = await self.get_session()
-
         max_retries = config.http_max_retries or 1
         retry_delay = config.http_retry_delay or 0.5
-        total_timeout = timeout if timeout is not None else (config.http_timeout or 30)
-
+        total_timeout = timeout if timeout is not None else config.http_timeout or 30
         proxy = None
         if use_proxy and config.proxy_enabled:
             if url.startswith("https://"):
                 proxy = config.proxy_https or config.proxy_http
             else:
                 proxy = config.proxy_http
-
             if proxy:
                 logger.debug(f"Using proxy: {proxy}")
-
         request_headers = {}
         if extra_headers:
             request_headers.update(extra_headers)
-
         for attempt in range(max_retries):
             try:
                 response = await session.get(
@@ -146,10 +135,6 @@ class HttpClient:
                 logger.error(f"Unexpected error fetching {url}: {e}")
                 break
         return None
-
-    async def get_binary(self, url: str, use_proxy: bool = True, timeout: float | None = None) -> bytes | None:
-        result = await self.fetch(url, binary_mode=True, use_proxy=use_proxy, timeout=timeout)
-        return result if isinstance(result, bytes) else None
 
     async def close(self):
         await self._async_close()

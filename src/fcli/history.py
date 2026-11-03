@@ -8,6 +8,12 @@ from fcli import db
 from fcli.codemap import code_mapper
 from fcli.logger import get_logger
 from fcli.models import Asset, AssetPricePoint, AssetType, DataKind, Quote
+from fcli.times import now_for_market
+
+_INSERT_IGNORE_SQL = """
+    INSERT OR IGNORE INTO asset_price_history (code, trade_date, price, data_kind, source)
+    VALUES (?, ?, ?, ?, ?)
+"""
 
 _UPSERT_SQL = """
     INSERT INTO asset_price_history (code, trade_date, price, data_kind, source)
@@ -41,10 +47,11 @@ class AssetHistoryService:
     async def record_from_quotes(self, quotes: list[Quote]) -> int:
         """行情快照落库：返回写入点数（0 = 无可记录）。"""
         points: list[AssetPricePoint] = []
-        today = date.today()
         for q in quotes:
             if q.price <= 0:
                 continue
+            # 交易日按资产所属市场时区取（美股夜盘不落北京日期）
+            today = now_for_market(q.market).date()
             if q.data_kind is DataKind.DAILY_NAV:
                 points.append(
                     AssetPricePoint(code=q.code, trade_date=today, price=q.price, data_kind="nav", source="quote")
@@ -56,7 +63,7 @@ class AssetHistoryService:
             # ESTIMATE 不入库：估值非净值，污染分析序列
         if not points:
             return 0
-        return await self._store.upsert_batch(points)
+        return await self._store.insert_ignore_batch(points)
 
     async def backfill(self, assets: list[Asset], since: date | None = None) -> dict[str, int]:
         """全量回填：返回 {code: 落库行数}，失败为 -1（R12 显性化，单只失败不阻塞）。"""
@@ -134,6 +141,19 @@ class AssetPriceHistoryStore:
     async def get_series(self, code: str) -> list[AssetPricePoint]:
         """单资产价格/净值序列（百分位/分析用公共入口）。"""
         return await self._store.get_history(code)
+
+    async def insert_ignore_batch(self, points: list[AssetPricePoint]) -> int:
+        """只补洞不覆盖（盘中快照专用；权威收盘价由 backfill 的 upsert 写入）。"""
+        if not points:
+            return 0
+        try:
+            return await db.execute_many(
+                _INSERT_IGNORE_SQL,
+                [(p.code, p.trade_date.isoformat(), p.price, p.data_kind, p.source) for p in points],
+            )
+        except Exception as exc:
+            logger.error(f"Failed to snapshot {len(points)} price points: {exc}")
+            return 0
 
     async def get_history(self, code: str, since: date | None = None) -> list[AssetPricePoint]:
         if since:

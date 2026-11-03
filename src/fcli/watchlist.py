@@ -8,10 +8,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from fcli.codemap import code_mapper
-from fcli.logger import get_logger
-from fcli.models import Asset, AssetType
-from fcli.sources import QuoteSourceABC
+from fcli.codemap import code_mapper  # noqa: E402
+from fcli.logger import get_logger  # noqa: E402
+from fcli.models import Asset, AssetType  # noqa: E402
+from fcli.sources import QuoteSourceABC  # noqa: E402
 
 logger = get_logger("fcli.watchlist")
 
@@ -23,11 +23,7 @@ class WatchlistService:
       歧义代码（0 开头）经 fund_probe 探针验证 type；探针不可用时不阻断。
     """
 
-    def __init__(
-        self,
-        storage: FileStorage | None = None,
-        fund_probe: QuoteSourceABC | None = None,
-    ):
+    def __init__(self, storage: FileStorage | None = None, fund_probe: QuoteSourceABC | None = None):
         self._storage = storage or FileStorage()
         self._fund_probe = fund_probe
 
@@ -39,7 +35,6 @@ class WatchlistService:
         首次查行情时由行情源带回真实名称）。"""
         if not codes:
             return 0
-
         added = 0
         for code in codes:
             asset = code_mapper.create_asset(code)
@@ -53,39 +48,27 @@ class WatchlistService:
         name 仍为 code 时探针补全 name。探针不可用或返回空时不阻断 add 流程。"""
         if not self._fund_probe:
             return asset
-
-        # 歧义代码：既可能是股票也可能是基金，探针验证并改判 type + 补全 name
         if asset.type == AssetType.STOCK and code_mapper.is_fund_ambiguous(asset.code):
             return await self._probe_and_resolve(asset, flip_to_fund=True)
-
-        # 明确基金代码：name 仍为 code 时探针补全 name（净值源对部分品种可能无数据，失败时保留 code）
         if asset.type == AssetType.FUND and asset.name == asset.code:
             return await self._probe_and_resolve(asset, flip_to_fund=False)
-
         return asset
 
     async def _probe_and_resolve(self, asset: Asset, flip_to_fund: bool) -> Asset:
         """调用 fund_probe 探针；flip_to_fund=True 时把 STOCK 改判为 FUND。"""
         probe = self._fund_probe
-        assert probe is not None  # 调用方已检查 fund_probe 可用性
-
+        assert probe is not None
         try:
             quote = await probe.fetch_single(asset)
         except Exception as e:
             logger.warning(f"Fund probe failed for {asset.code}: {e}")
             return asset
-
         if quote is None:
             return asset
-
         update: dict[str, str | AssetType] = {"name": quote.name}
         if flip_to_fund:
             update["type"] = AssetType.FUND
         return asset.model_copy(update=update)
-
-    async def remove_asset(self, code: str) -> bool:
-        """Remove asset from watchlist. Returns True if removed."""
-        return await self._storage.remove(code.upper())
 
     async def remove_assets(self, codes: list[str]) -> int:
         """Remove multiple assets from watchlist. Returns count removed."""
@@ -100,9 +83,6 @@ class WatchlistService:
     async def clear_all(self) -> int:
         """Clear all assets from watchlist. Returns count cleared."""
         return await self._storage.clear()
-
-
-# ── FileStorage（原 core/storage.py）──
 
 
 class FileStorage:
@@ -183,11 +163,7 @@ class FileStorage:
         return count
 
 
-# ── 模块级单例 ──
 from fcli.http import http_client  # noqa: E402
 from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 
-watchlist_service = WatchlistService(
-    storage=FileStorage(),
-    fund_probe=FundNavQuoteSource(http_client=http_client),
-)
+watchlist_service = WatchlistService(storage=FileStorage(), fund_probe=FundNavQuoteSource(http_client=http_client))

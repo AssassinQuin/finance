@@ -27,43 +27,32 @@ def percentile_rank(value: float, values: list[float]) -> float | None:
 
 
 def _window(latest_rate: float, rows: list) -> dict:
-    return {
-        "percentile": percentile_rank(latest_rate, [r.premium_rate for r in rows]),
-        "n": len(rows),
-    }
-
-
-DEFAULT_ETF_PREMIUM_CODES = ["159659", "159612"]
+    return {"percentile": percentile_rank(latest_rate, [r.premium_rate for r in rows]), "n": len(rows)}
 
 
 class ETFPremiumService:
     """Fetch, calculate, and persist ETF premium/discount history."""
 
-    def __init__(
-        self,
-        store: ETFPremiumStore,
-        scraper: ETFPremiumScraper,
-        default_codes: list[str] | None = None,
-    ):
+    def __init__(self, store: ETFPremiumStore, scraper: ETFPremiumScraper, default_codes: list[str] | None = None):
         self._store = store
         self._scraper = scraper
-        self._default_codes = default_codes or DEFAULT_ETF_PREMIUM_CODES.copy()
+        self._default_codes = default_codes or []
         self.last_save_succeeded = False
 
     async def update_history(
-        self,
-        codes: list[str] | None = None,
-        start_date: date | None = None,
+        self, codes: list[str] | None = None, start_date: date | None = None
     ) -> list[ETFPremiumHistory]:
-        """Fetch histories and upsert them into PostgreSQL."""
-        selected_codes = codes or self._default_codes
+        """Fetch histories and upsert them into SQLite."""
+        selected_codes = codes if codes is not None else self._default_codes
+        if not selected_codes:
+            logger.warning("premium update_history: no codes given (pass codes or watchlist default_codes())")
+            return []
         self.last_save_succeeded = False
         begin_date = start_date or now_for_market(Market.CN).date().replace(month=1, day=1)
         records = await gather_premium_history(self._scraper, selected_codes, begin_date)
         if not records:
             logger.warning(f"No ETF premium records fetched: {selected_codes}")
             return []
-
         records.sort(key=lambda record: (record.trade_date, record.etf_code))
         self.last_save_succeeded = await self._store.save_history(records)
         if not self.last_save_succeeded:
@@ -106,11 +95,9 @@ class ETFPremiumService:
         by_code: dict[str, list[ETFPremiumHistory]] = {}
         for r in records:
             by_code.setdefault(r.etf_code, []).append(r)
-
         today = date.today()
         ytd_start = date(today.year, 1, 1)
         three_year_start = today - relativedelta(years=3)
-
         stats: dict[str, dict] = {}
         for code in codes:
             rows = by_code.get(code, [])
@@ -130,16 +117,7 @@ class ETFPremiumService:
         return stats
 
     def _build_asset(self, code: str) -> Asset:
-        return Asset(
-            code=code,
-            api_code=code,
-            name=code,
-            market=Market.CN,
-            type=AssetType.FUND,
-        )
-
-
-# ── ETFPremiumStore（原 core/stores/etf_premium.py）──
+        return Asset(code=code, api_code=code, name=code, market=Market.CN, type=AssetType.FUND)
 
 
 class ETFPremiumStore:
@@ -161,23 +139,15 @@ class ETFPremiumStore:
         )
 
     async def save_history(self, records: list[ETFPremiumHistory]) -> bool:
-        """Upsert daily records by (etf_code, trade_date)."""
+        """Upsert daily records by (etf_code, trade_date) into sqlite."""
         if not records:
             return False
         try:
             count = await db.execute_many(
-                """
-                INSERT INTO etf_premium_history (etf_code, trade_date, close_price, nav, premium_rate)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (etf_code, trade_date) DO UPDATE SET
-                    close_price = excluded.close_price,
-                    nav = excluded.nav,
-                    premium_rate = excluded.premium_rate,
-                    fetched_at = datetime('now')
-                """,
+                "\n                INSERT INTO etf_premium_history (etf_code, trade_date, close_price, nav, premium_rate)\n                VALUES (?, ?, ?, ?, ?)\n                ON CONFLICT (etf_code, trade_date) DO UPDATE SET\n                    close_price = excluded.close_price,\n                    nav = excluded.nav,\n                    premium_rate = excluded.premium_rate,\n                    fetched_at = datetime('now')\n                ",
                 [(r.etf_code, r.trade_date.isoformat(), r.close_price, r.nav, r.premium_rate) for r in records],
             )
-        except Exception as exc:  # R12：失败显性化由调用方 warning/标记，不静默
+        except Exception as exc:
             logger.error(f"Failed to save ETF premium history: {exc}")
             return False
         return count == len(records)
@@ -188,13 +158,7 @@ class ETFPremiumStore:
             return []
         placeholders = ", ".join("?" for _ in codes)
         rows = await db.fetch_all(
-            f"""
-            SELECT etf_code, trade_date, close_price, nav, premium_rate, fetched_at
-            FROM etf_premium_history
-            WHERE etf_code IN ({placeholders})
-            ORDER BY trade_date DESC, etf_code
-            LIMIT ?
-            """,
+            f"\n            SELECT etf_code, trade_date, close_price, nav, premium_rate, fetched_at\n            FROM etf_premium_history\n            WHERE etf_code IN ({placeholders})\n            ORDER BY trade_date DESC, etf_code\n            LIMIT ?\n            ",
             *codes,
             limit,
         )
@@ -209,18 +173,9 @@ class ETFPremiumStore:
                 latest[record.etf_code] = record
         return [latest[code] for code in codes if code in latest]
 
-    async def get_last_update(self, code: str) -> str | None:
-        row = await db.fetch_one(
-            "SELECT MAX(fetched_at) AS last_update FROM etf_premium_history WHERE etf_code = ?",
-            code,
-        )
-        return row.get("last_update") if row else None
-
 
 async def gather_premium_history(
-    scraper: ETFPremiumScraper,
-    codes: list[str],
-    start_date: date | None,
+    scraper: ETFPremiumScraper, codes: list[str], start_date: date | None
 ) -> list[ETFPremiumHistory]:
     """Fetch ETF histories sequentially to avoid source rate limits.
 
@@ -235,25 +190,20 @@ async def gather_premium_history(
         except Exception as exc:
             logger.error(f"premium history failed for {code}: {exc}")
             failed.append(code)
-    if failed and not records:
+    if failed and (not records):
         raise RuntimeError(f"premium history failed for all codes: {failed}")
     if failed:
         logger.warning(f"premium history partial failure, skipped: {failed}")
     return records
 
 
-# ── 模块级单例 ──
 from fcli.http import http_client  # noqa: E402
 from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 
 _fund_nav = FundNavQuoteSource(http_client=http_client)
 premium_service = ETFPremiumService(
-    store=ETFPremiumStore(),
-    scraper=ETFPremiumScraper(http_client=http_client, fund_nav_source=_fund_nav),
+    store=ETFPremiumStore(), scraper=ETFPremiumScraper(http_client=http_client, fund_nav_source=_fund_nav)
 )
-
-
-# ── v6：premium 默认 codes = watchlist 中的场内 ETF ──
 from fcli.codemap import code_mapper  # noqa: E402
 from fcli.watchlist import watchlist_service  # noqa: E402
 

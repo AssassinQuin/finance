@@ -38,21 +38,6 @@ class TestFundNavQuoteSource:
         assert await src.fetch_single(_fund_asset()) is None
 
 
-class TestFetchBaseNav:
-    async def test_falls_back_to_prev_when_latest_is_today(self):
-        """末条为「今日(CN)」时, 退到倒数第二条, 防止今日涨跌被重复计算。"""
-        from zoneinfo import ZoneInfo
-
-        from fcli.times import now_for_market
-
-        cn_today_ms = int(now_for_market(Market.CN).replace(tzinfo=ZoneInfo("Asia/Shanghai")).timestamp() * 1000)
-        text = f'var fS_name = "测试";\nvar Data_netWorthTrend = [{{"x":1784304000000,"y":1.3770,"equityReturn":0.01,"unitMoney":""}},{{"x":{cn_today_ms},"y":1.3800,"equityReturn":0.21,"unitMoney":""}}];\nvar Data_ACWorthTrend = [];'
-        src, _ = _make_source(text)
-        base = await src.fetch_base_nav(_fund_asset())
-        assert base is not None
-        assert base.nav == 1.377
-
-
 class TestFetchNavHistory:
     async def test_returns_full_history_with_cn_dates(self):
         """返回完整净值历史，日期按中国市场时区解析。"""

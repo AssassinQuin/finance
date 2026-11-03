@@ -29,6 +29,7 @@ def _make_service(nav_history=None, kline=None):
     svc = AssetHistoryService.__new__(AssetHistoryService)
     svc._store = MagicMock()
     svc._store.upsert_batch = AsyncMock(side_effect=lambda pts: len(pts))
+    svc._store.insert_ignore_batch = AsyncMock(side_effect=lambda pts: len(pts))
     svc._fund_nav_source = MagicMock()
     svc._fund_nav_source.fetch_nav_history = AsyncMock(return_value=nav_history or [])
     svc._kline_scraper = MagicMock()
@@ -48,7 +49,7 @@ class TestRecordFromQuotes:
         svc = _make_service()
         n = await svc.record_from_quotes([_quote("007605", 1.4, DataKind.DAILY_NAV)])
         assert n == 1
-        points = svc._store.upsert_batch.call_args.args[0]
+        points = svc._store.insert_ignore_batch.call_args.args[0]
         assert points[0].data_kind == "nav"
         assert points[0].source == "quote"
         assert points[0].trade_date == date.today()
@@ -57,7 +58,7 @@ class TestRecordFromQuotes:
         svc = _make_service()
         n = await svc.record_from_quotes([_quote("159612", 2.05, DataKind.REALTIME)])
         assert n == 1
-        points = svc._store.upsert_batch.call_args.args[0]
+        points = svc._store.insert_ignore_batch.call_args.args[0]
         assert points[0].data_kind == "close"
         assert points[0].source == "quote"
 
@@ -73,3 +74,54 @@ class TestBackfill:
         result = await svc.backfill([_asset("007605"), _asset("159612")], since=None)
         assert result["007605"] == -1
         assert result["159612"] == 1
+
+
+class TestSnapshotSemantics:
+    async def test_snapshot_does_not_overwrite_backfilled_close(self):
+        """缺陷修复：盘中快照不得覆盖已回填的同日真实收盘价（INSERT OR IGNORE）。"""
+        from datetime import date
+
+        from fcli import db
+        from fcli.history import AssetHistoryService, AssetPriceHistoryStore
+        from fcli.models import AssetPricePoint
+
+        async with db.session(":memory:"):
+            store = AssetPriceHistoryStore()
+            # 回填先落真实收盘价 2.235
+            await store.upsert_batch(
+                [
+                    AssetPricePoint(
+                        code="513100", trade_date=date(2026, 11, 3), price=2.235, data_kind="close", source="kline"
+                    )
+                ]
+            )
+            svc = AssetHistoryService(store=store, fund_nav_source=object(), kline_scraper=object())
+            # 盘中快照价 2.218 后到——不得覆盖
+            n = await svc.record_from_quotes([_quote("513100", 2.218)])
+            assert n == 0  # 被 IGNORE，零写入
+            rows = await store.get_history("513100")
+            assert rows[0].price == 2.235
+
+    async def test_snapshot_date_uses_market_timezone(self, monkeypatch):
+        """缺陷修复：快照交易日按资产所属市场时区取（美股不落北京日期）。"""
+        from datetime import date
+
+        import fcli.history as h
+        from fcli import db
+
+        captured = {}
+
+        class _FakeNow:
+            def __call__(self, market):
+                captured["market"] = market
+                from datetime import datetime, timezone
+
+                return datetime(2026, 11, 2, 16, 0, tzinfo=timezone.utc)
+
+        monkeypatch.setattr(h, "now_for_market", _FakeNow())
+        async with db.session(":memory:"):
+            store = h.AssetPriceHistoryStore()
+            svc = h.AssetHistoryService(store=store, fund_nav_source=object(), kline_scraper=object())
+            await svc.record_from_quotes([_quote("513100", 2.2)])
+            rows = await store.get_history("513100")
+            assert rows[0].trade_date == date(2026, 11, 2)

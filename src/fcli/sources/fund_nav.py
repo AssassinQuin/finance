@@ -14,18 +14,14 @@ from zoneinfo import ZoneInfo
 
 from fcli.http import HttpClient
 from fcli.logger import quote_logger as logger
-from fcli.models import Asset, AssetType, DataKind, Market, Quote
-from fcli.times import now_for_market, utcnow
+from fcli.models import Asset, AssetType, DataKind, Quote
+from fcli.times import utcnow
 
 from . import QuoteSourceABC
 
-# pingzhongdata 是 JS 文件，Data_netWorthTrend 为净值历史数组
-_NET_WORTH_RE = re.compile(r"var\s+Data_netWorthTrend\s*=\s*(\[.*?\]);", re.S)
-_NAME_RE = re.compile(r'var\s+fS_name\s*=\s*"([^"]*)"')
-
+_NET_WORTH_RE = re.compile("var\\s+Data_netWorthTrend\\s*=\\s*(\\[.*?\\]);", re.S)
+_NAME_RE = re.compile('var\\s+fS_name\\s*=\\s*"([^"]*)"')
 _CN_TZ = ZoneInfo("Asia/Shanghai")
-
-
 NAV_API = "https://fund.eastmoney.com/pingzhongdata/{code}.js"
 
 
@@ -34,14 +30,13 @@ class NavPoint:
     """基准净值点(防重复计算后选取)。"""
 
     nav: float
-    date: date  # CN 市场日期
+    date: date
 
 
 class FundNavQuoteSource(QuoteSourceABC):
     """基金净值数据源 — 返回每日单位净值(非实时)。"""
 
     DATA_TYPE = "daily_nav"
-
     data_kinds = {DataKind.DAILY_NAV}
 
     def __init__(self, http_client: HttpClient):
@@ -57,18 +52,14 @@ class FundNavQuoteSource(QuoteSourceABC):
     async def fetch_single(self, asset: Asset) -> Quote | None:
         url = NAV_API.format(code=asset.code)
         text = await self._http_client.fetch(url, text_mode=True)
-
         if not text or not isinstance(text, str):
             return None
-        # 天天基金对无效代码返回 HTML 错误页(无 Data_netWorthTrend)
         if "Data_netWorthTrend" not in text:
             logger.debug(f"fund_nav: 无净值数据 {asset.code}")
             return None
-
         trend = self._parse_net_worth_trend(text)
         if not trend:
             return None
-
         latest = trend[-1]
         nav = latest.get("y")
         if nav is None:
@@ -78,10 +69,8 @@ class FundNavQuoteSource(QuoteSourceABC):
         update_time = (
             datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc) if isinstance(ts_ms, int | float) else utcnow()
         )
-
         name_match = _NAME_RE.search(text)
         name = name_match.group(1) if name_match else asset.name
-
         return Quote(
             code=asset.code,
             name=name,
@@ -108,32 +97,6 @@ class FundNavQuoteSource(QuoteSourceABC):
             return None
         return trend if trend else None
 
-    async def fetch_base_nav(self, asset: Asset) -> NavPoint | None:
-        """取最新但「非今日(CN)」的单位净值, 作为估值基准。
-
-        防重复计算: pingzhongdata 盘后可能已更新当日净值, 若直接用它作基准,
-        会把「今日涨跌」在基准里算一遍、再在代理 ETF 涨跌里算一遍。
-        故末条净值日 == CN 今日时, 退到倒数第二条。
-        """
-        url = NAV_API.format(code=asset.code)
-        text = await self._http_client.fetch(url, text_mode=True)
-        if not text or not isinstance(text, str):
-            return None
-        trend = self._parse_net_worth_trend(text)
-        if not trend:
-            return None
-
-        today_cn = now_for_market(Market.CN).date()
-        for item in reversed(trend):
-            ts_ms = item.get("x")
-            nav = item.get("y")
-            if not isinstance(ts_ms, int | float) or nav is None:
-                continue
-            item_date = datetime.fromtimestamp(ts_ms / 1000, tz=_CN_TZ).date()
-            if item_date < today_cn:
-                return NavPoint(nav=float(nav), date=item_date)
-        return None
-
     async def fetch_nav_history(self, asset: Asset, start_date: date | None = None) -> list[NavPoint]:
         """Fetch the full unit-NAV history for a fund.
 
@@ -144,11 +107,9 @@ class FundNavQuoteSource(QuoteSourceABC):
         text = await self._http_client.fetch(url, text_mode=True)
         if not text or not isinstance(text, str):
             return []
-
         trend = self._parse_net_worth_trend(text)
         if not trend:
             return []
-
         history: list[NavPoint] = []
         for item in trend:
             ts_ms = item.get("x")
@@ -162,15 +123,11 @@ class FundNavQuoteSource(QuoteSourceABC):
         return history
 
     async def fetch_all(self, assets: list[Asset]) -> list[Quote]:
-        results = await asyncio.gather(
-            *[self.fetch_single(a) for a in assets],
-            return_exceptions=True,
-        )
+        results = await asyncio.gather(*[self.fetch_single(a) for a in assets], return_exceptions=True)
         quotes: list[Quote] = []
         for asset, result in zip(assets, results, strict=True):
             if isinstance(result, Quote):
                 quotes.append(result)
             elif isinstance(result, Exception):
-                # R12: 失败必须显性化, 不能静默吞
                 logger.warning(f"fund_nav fetch_single failed for {asset.code}: {result}")
         return quotes

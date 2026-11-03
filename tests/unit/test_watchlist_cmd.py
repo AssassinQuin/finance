@@ -168,7 +168,7 @@ class TestAutoRefresh:
 
         assert calls["premium"][0] == ["159659"]  # 只场内 ETF
         assert calls["backfill"][0] == ["003376", "159659"]  # 全部资产 5 年
-        five_years = (date.today().replace(year=date.today().year - 5))
+        five_years = date.today().replace(year=date.today().year - 5)
         assert calls["backfill"][1] == five_years
 
     async def test_auto_refresh_failure_does_not_raise(self, monkeypatch, mock_presenter):
@@ -188,7 +188,6 @@ class TestAutoRefresh:
 class TestPercentileRows:
     async def test_percentile_rows_etf_premium_and_otc_price(self, monkeypatch, tmp_path):
         """ETF 用溢价序列、场外用价格序列，给今年/3年/5年三窗口百分位。"""
-        from datetime import date
 
         from fcli import cli, db
         from fcli.models import Asset
@@ -198,9 +197,7 @@ class TestPercentileRows:
             Asset(code="003376", api_code="003376", name="场外债", market="CN", type="FUND"),
         ]
         # 溢价序列：今年高位
-        prem_rows = [
-            (f"2026-{m:02d}-15", 10.0 + m) for m in range(1, 11)
-        ] + [("2023-06-15", 1.0), ("2021-06-15", 2.0)]
+        prem_rows = [(f"2026-{m:02d}-15", 10.0 + m) for m in range(1, 11)] + [("2023-06-15", 1.0), ("2021-06-15", 2.0)]
         # 价格序列：场外债 5 年缓涨
         price_rows = [(f"2022-{m:02d}-15", 1.0 + m * 0.01) for m in range(1, 11)] + [("2026-10-30", 1.5)]
 
@@ -218,7 +215,7 @@ class TestPercentileRows:
             rows = await cli._percentile_rows(assets)
 
         assert set(rows) == {"159659", "003376"}
-        for code, w in rows.items():
+        for _code, w in rows.items():
             assert set(w) == {"ytd", "three_year", "five_year"}
         # 159659 最新溢价 20（今年最高）→ 今年百分位 100
         assert rows["159659"]["ytd"] == 100.0
