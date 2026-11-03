@@ -5,7 +5,6 @@ Centralized management of all service dependencies for decoupling and testabilit
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from ..infra.http_client import HttpClient, http_client
@@ -160,13 +159,6 @@ class Container:
                 kline_scraper=self.etf_premium_service._scraper,
             )
         return self._asset_history_service
-
-    @asynccontextmanager
-    async def session(self):
-        from .database import Database
-
-        async with Database.session(self._config):
-            yield
 
 
 container = Container()

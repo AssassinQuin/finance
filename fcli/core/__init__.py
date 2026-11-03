@@ -1,8 +1,7 @@
 """Core module exports."""
 
-from . import models, stores
+from . import db, models, stores
 from .config import config
-from .database import Database
 from .exceptions import (
     AllSourcesFailedError,
     AssetNotFoundError,
@@ -17,7 +16,7 @@ from .exceptions import (
 
 __all__ = [
     "config",
-    "Database",
+    "db",
     "stores",
     "models",
     "FcliError",

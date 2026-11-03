@@ -3,6 +3,7 @@ from typing import Annotated
 
 import typer
 
+from ..core import db
 from ..core.code_mapper import code_mapper
 from ..core.container import container
 from ..core.exceptions import AssetNotFoundError
@@ -35,18 +36,18 @@ def query_quotes(_ctx: typer.Context) -> None:
 
 
 async def _query():
-    async with container.session():
-        with ConsolePresenter.status("获取自选股行情..."):
-            assets = await container.watchlist_service.list_assets()
-            if not assets:
-                ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
-                return
-            quotes = await container.quote_service.fetch_all(assets)
+    with ConsolePresenter.status("获取自选股行情..."):
+        assets = await container.watchlist_service.list_assets()
+        if not assets:
+            ConsolePresenter.print_warning("自选股列表为空，使用 'fcli watchlist add <代码>' 添加")
+            return
+        quotes = await container.quote_service.fetch_all(assets)
+        async with db.session():
             premium, _recorded = await asyncio.gather(
                 _latest_premiums(assets),
                 _record_history_snapshot(quotes),
             )
-            cumret = await _cumulative_returns(assets, quotes)
+        cumret = await _cumulative_returns(assets, quotes)
     ConsolePresenter.print_quote_table(quotes, premium=premium, cumret=cumret)
 
 
@@ -128,9 +129,8 @@ def add(
 
 
 async def _add_queries(codes: list[str]) -> None:
-    async with container.session():
-        for code in codes:
-            await _add_by_code(code)
+    for code in codes:
+        await _add_by_code(code)
 
 
 async def _add_by_code(code: str) -> None:
@@ -182,10 +182,8 @@ def rm(
 
 
 async def _rm(codes: list[str]) -> int:
-    async with container.session():
-        with ConsolePresenter.status("删除自选股..."):
-            count = await container.watchlist_service.remove_assets(codes)
-        return count
+    with ConsolePresenter.status("删除自选股..."):
+        return await container.watchlist_service.remove_assets(codes)
 
 
 @app.command()
@@ -199,10 +197,9 @@ def ls():
 
 
 async def _ls():
-    async with container.session():
-        with ConsolePresenter.status("获取自选股列表..."):
-            assets = await container.watchlist_service.list_assets()
-        ConsolePresenter.print_asset_table(assets)
+    with ConsolePresenter.status("获取自选股列表..."):
+        assets = await container.watchlist_service.list_assets()
+    ConsolePresenter.print_asset_table(assets)
 
 
 @app.command()
@@ -220,7 +217,5 @@ def clear():
 
 
 async def _clear() -> int:
-    async with container.session():
-        with ConsolePresenter.status("清空自选股..."):
-            count = await container.watchlist_service.clear_all()
-        return count
+    with ConsolePresenter.status("清空自选股..."):
+        return await container.watchlist_service.clear_all()
