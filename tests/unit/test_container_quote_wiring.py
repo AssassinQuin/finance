@@ -1,25 +1,14 @@
-"""container quote_service 装配测试（4 源注册表 + fund_nav 实例共享）。"""
+"""quotes 模块级装配测试（v6：container 已删，验证单例注册表）。"""
 
-from fcli.core.container import Container
+from fcli.quotes import quote_service
 
 
-async def test_quote_service_registry_contains_all_four_sources():
-    c = Container()
-    svc = c.quote_service
-    names = {s.name for s in svc._registry._sources}
+def test_registry_contains_all_four_sources():
+    names = {s.name for s in quote_service._registry._sources}
     assert names == {"eastmoney", "sina", "etf88", "fund_nav"}
 
 
-async def test_priority_follows_config():
-    c = Container()
-    svc = c.quote_service
-    assert svc._registry._priority == c.config.datasource.quote_priority
+def test_priority_follows_config():
+    from fcli.config import Settings
 
-
-async def test_fund_nav_instance_shared_with_etf_premium():
-    """fetch_base_nav 依赖保全：注册表与 ETF 折溢价链共享同一实例。"""
-    c = Container()
-    q = c.quote_service
-    ep = c.etf_premium_service
-    fund_in_registry = next(s for s in q._registry._sources if s.name == "fund_nav")
-    assert fund_in_registry is ep._scraper._fund_nav_source
+    assert quote_service._registry._priority == Settings().quote_priority

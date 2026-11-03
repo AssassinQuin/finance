@@ -1,36 +1,13 @@
 """Unit test fixtures for command tests."""
 
 from datetime import datetime
-from unittest.mock import patch
 
-import pytest
-
-from fcli.core.models import (
+from fcli.models import (
     Asset,
-    AssetMaster,
     AssetType,
-    ExchangeRate,
-    FundType,
     Market,
     Quote,
 )
-
-
-@pytest.fixture
-def mock_presenter():
-    """Mock ConsolePresenter for all command tests."""
-    with (
-        patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
-        patch("fcli.commands.fx.ConsolePresenter") as fx_p,
-        patch("fcli.commands.gold.ConsolePresenter") as gold_p,
-        patch("fcli.commands.market.ConsolePresenter") as mk_p,
-    ):
-        yield {
-            "watchlist": wl_p,
-            "fx": fx_p,
-            "gold": gold_p,
-            "market": mk_p,
-        }
 
 
 def make_sample_asset(code: str = "600519", name: str = "贵州茅台") -> Asset:
@@ -55,22 +32,12 @@ def make_sample_quote(code: str = "600519", name: str = "贵州茅台") -> Quote
     )
 
 
-def make_sample_exchange_rate(base: str = "USD", quote: str = "CNY", rate: float = 7.25) -> ExchangeRate:
-    return ExchangeRate(
-        base_currency=base,
-        quote_currency=quote,
-        rate=rate,
-        source="test",
-        update_time=datetime.now(),
-    )
-
-
-def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> AssetMaster:
-    return AssetMaster(
+def make_sample_fund(code: str = "510300", name: str = "沪深300ETF") -> Asset:
+    """v6: AssetMaster 已删，测试统一用 Asset。"""
+    return Asset(
         code=code,
+        api_code=code,
         name=name,
-        asset_type=AssetType.FUND,
         market=Market.CN,
-        extra={"fund_type": FundType.ETF.value, "name_short": name},
-        source="fund-update",
+        type=AssetType.FUND,
     )

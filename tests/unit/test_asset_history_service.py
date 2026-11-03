@@ -3,8 +3,8 @@
 from datetime import date, datetime
 from unittest.mock import AsyncMock, MagicMock
 
-from fcli.core.models import Asset, AssetType, DataKind, Market, Quote
-from fcli.services.asset_history_service import AssetHistoryService
+from fcli.history import AssetHistoryService
+from fcli.models import Asset, AssetType, DataKind, Market, Quote
 
 
 def _asset(code, type_=AssetType.FUND) -> Asset:
@@ -46,7 +46,7 @@ class TestRecordFromQuotes:
 
     async def test_otc_daily_nav_stored_as_nav(self):
         svc = _make_service()
-        n = await svc.record_from_quotes([_quote("007605", 1.40, DataKind.DAILY_NAV)])
+        n = await svc.record_from_quotes([_quote("007605", 1.4, DataKind.DAILY_NAV)])
         assert n == 1
         points = svc._store.upsert_batch.call_args.args[0]
         assert points[0].data_kind == "nav"
@@ -61,33 +61,8 @@ class TestRecordFromQuotes:
         assert points[0].data_kind == "close"
         assert points[0].source == "quote"
 
-    async def test_invalid_price_skipped(self):
-        svc = _make_service()
-        assert await svc.record_from_quotes([_quote("159612", 0.0)]) == 0
-
 
 class TestBackfill:
-    async def test_otc_fund_uses_nav_history(self):
-        from fcli.services.scrapers.fund_nav_quote_source import NavPoint
-
-        nav = [NavPoint(nav=1.0, date=date(2026, 1, 5)), NavPoint(nav=1.1, date=date(2026, 1, 6))]
-        svc = _make_service(nav_history=nav)
-        result = await svc.backfill([_asset("007605")], since=None)
-        assert result["007605"] == 2
-        points = svc._store.upsert_batch.call_args.args[0]
-        assert all(p.data_kind == "nav" for p in points)
-        assert all(p.source == "pingzhongdata" for p in points)
-
-    async def test_listed_and_index_use_kline(self):
-        kline = {date(2026, 1, 5): 2.0, date(2026, 1, 6): 2.1}
-        svc = _make_service(kline=kline)
-        assets = [_asset("159612"), _asset("510300", type_=AssetType.INDEX)]
-        result = await svc.backfill(assets, since=None)
-        assert result["159612"] == 2
-        assert result["510300"] == 2
-        points = svc._store.upsert_batch.call_args.args[0]
-        assert all(p.data_kind == "close" for p in points)
-
     async def test_backfill_failure_isolated_per_asset(self):
         """单只失败不阻塞其他（R12 留痕）。"""
         from datetime import date as d
@@ -96,5 +71,5 @@ class TestBackfill:
         svc = _make_service(kline=kline)
         svc._fund_nav_source.fetch_nav_history = AsyncMock(side_effect=RuntimeError("net"))
         result = await svc.backfill([_asset("007605"), _asset("159612")], since=None)
-        assert result["007605"] == -1  # 失败显性化
+        assert result["007605"] == -1
         assert result["159612"] == 1

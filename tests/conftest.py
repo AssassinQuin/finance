@@ -1,34 +1,7 @@
-"""Pytest configuration and fixtures."""
+"""Pytest 全局配置：在任何 fcli import 前把数据目录指到 tmp，避免污染 ~/.fcli。"""
 
-from collections.abc import AsyncGenerator
+import os
+import tempfile
 
-import pytest
-import pytest_asyncio
-
-from fcli.core.config import Settings
-from fcli.core.database import Database
-
-
-@pytest_asyncio.fixture(scope="session")
-async def db_setup() -> AsyncGenerator:
-    """Setup database connection for tests."""
-    settings = Settings()
-    await Database.init(settings)
-    yield
-    await Database.close()
-
-
-@pytest.fixture
-def sample_gold_data():
-    """Sample gold reserve data for testing."""
-    from datetime import date
-
-    from fcli.core.models import GoldReserve
-
-    return GoldReserve(
-        country_code="USA",
-        country_name="United States",
-        amount_tonnes=8133.5,
-        report_date=date(2026, 1, 1),
-        data_source="IMF",
-    )
+_TMP = tempfile.mkdtemp(prefix="fcli-test-")
+os.environ.setdefault("FCLI_DATA_DIR", _TMP)
