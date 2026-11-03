@@ -130,7 +130,8 @@ class FileStorage:
             return {"assets": []}
         try:
             with open(self.storage_file, encoding="utf-8") as f:
-                return json.load(f)
+                loaded: dict = json.load(f)
+                return loaded
         except (OSError, json.JSONDecodeError):
             return {"assets": []}
 

@@ -15,12 +15,12 @@ from fcli.models import AssetType, Market
 class CacheABC:
     """缓存接口（原 core/interfaces/cache.py；v6 内联）。"""
 
-    def get(self, key: str) -> object | None: ...
-    def set(self, key: str, value: object, ttl: int | None = None) -> None: ...
+    def get(self, key: str) -> "dict[str, Any] | None": ...
+    def set(self, key: str, data: dict, ttl: int = 300) -> None: ...
     def delete(self, key: str) -> None: ...
     def clear(self) -> None: ...
-    async def async_get(self, key: str) -> object | None: ...
-    async def async_set(self, key: str, value: object, ttl: int | None = None) -> None: ...
+    async def async_get(self, key: str) -> "dict[str, Any] | None": ...
+    async def async_set(self, key: str, data: dict, ttl: int = 300) -> None: ...
     async def async_delete(self, key: str) -> None: ...
 
 
@@ -42,7 +42,8 @@ class FileCache(CacheABC):
     def _load(self) -> dict[str, Any]:
         try:
             with open(self.file_path) as f:
-                return json.load(f)
+                loaded: dict[str, Any] = json.load(f)
+                return loaded
         except (json.JSONDecodeError, FileNotFoundError):
             return {}
 
@@ -65,7 +66,7 @@ class FileCache(CacheABC):
                 del self._cache[key]
         return None
 
-    def set(self, key: str, data: Any, ttl: int):
+    def set(self, key: str, data: dict, ttl: int = 300) -> None:
         self._cache[key] = {"data": data, "expire_at": time.time() + ttl}
 
     def delete(self, key: str):
@@ -78,7 +79,7 @@ class FileCache(CacheABC):
     async def async_get(self, key: str) -> Any | None:
         return self.get(key)
 
-    async def async_set(self, key: str, data: Any, ttl: int):
+    async def async_set(self, key: str, data: dict, ttl: int = 300) -> None:
         self.set(key, data, ttl)
         await self._async_save()
 

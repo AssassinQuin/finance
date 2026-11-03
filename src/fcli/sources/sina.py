@@ -141,5 +141,5 @@ class SinaQuoteSource(QuoteSourceABC):
             type=asset.type,
             high=float(parts[fm.high]) if parts[fm.high] else None,
             low=float(parts[fm.low]) if parts[fm.low] else None,
-            volume=parts[fm.volume] if parts[fm.volume] else None,
+            volume=float(parts[fm.volume]) if parts[fm.volume] else None,
         )

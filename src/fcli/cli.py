@@ -262,7 +262,7 @@ def premium(
         fcli premium 159659 159612 --since 2023-10-30   # 回填 3 年
     """
     start_date = date.fromisoformat(since) if since else None
-    selected = codes or run_command(default_codes, "读取自选 ETF 失败")
+    selected = codes or run_command(default_codes(), "读取自选 ETF 失败")
     if not selected:
         ConsolePresenter.print_warning("watchlist 中没有 ETF：请显式传代码，或先 fcli watchlist add <ETF代码>")
         return
