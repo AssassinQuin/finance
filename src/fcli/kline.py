@@ -166,18 +166,3 @@ class ETFPremiumScraper:
             market=market,
             type=code_mapper.infer_type(code),
         )
-
-
-async def gather_premium_history(
-    scraper: ETFPremiumScraper,
-    codes: list[str],
-    start_date: date | None,
-) -> list[ETFPremiumHistory]:
-    """Fetch ETF histories sequentially to avoid source rate limits."""
-    records: list[ETFPremiumHistory] = []
-    for code in codes:
-        try:
-            records.extend(await scraper.fetch_history(code, start_date=start_date))
-        except Exception as exc:
-            raise RuntimeError(f"{code}: {exc}") from exc
-    return records

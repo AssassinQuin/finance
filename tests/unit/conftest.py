@@ -1,9 +1,6 @@
 """Unit test fixtures for command tests."""
 
 from datetime import datetime
-from unittest.mock import patch
-
-import pytest
 
 from fcli.models import (
     Asset,
@@ -11,19 +8,6 @@ from fcli.models import (
     Market,
     Quote,
 )
-
-
-@pytest.fixture
-def mock_presenter():
-    """Mock ConsolePresenter for all command tests."""
-    with (
-        patch("fcli.commands.watchlist.ConsolePresenter") as wl_p,
-        patch("fcli.commands.market.ConsolePresenter") as mk_p,
-    ):
-        yield {
-            "watchlist": wl_p,
-            "market": mk_p,
-        }
 
 
 def make_sample_asset(code: str = "600519", name: str = "贵州茅台") -> Asset:

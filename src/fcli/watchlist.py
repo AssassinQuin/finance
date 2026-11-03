@@ -107,7 +107,9 @@ class WatchlistService:
 
 class FileStorage:
     def __init__(self):
-        self.storage_dir = Path.home() / ".fcli"
+        from fcli.config import config
+
+        self.storage_dir = Path(config.data_dir)
         self.storage_file = self.storage_dir / "watchlist.json"
         self._ensure_storage_dir()
 

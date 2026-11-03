@@ -93,3 +93,45 @@ class TestAddBackfill:
         await _add_by_code("513100")
 
         mock_container.history_service.backfill.assert_not_awaited()
+
+
+class TestAddBackfillIntegration:
+    async def test_add_backfill_persists_rows_real_db(self, monkeypatch, tmp_path):
+        """C1 回归：add 后回填必须真实落库（真 SQLite，stub 数据源，无网络）。"""
+        from datetime import date as d
+
+        from fcli import db
+        from fcli.cli import _add_by_code
+        from fcli.history import history_service
+        from fcli.models import Asset
+        from fcli.watchlist import watchlist_service as wl
+
+        # OTC 基金代码 → backfill 走 nav 路径（stub 覆盖，无网络）
+        asset = Asset(code="003376", api_code="003376", name="广发中债7-10年国开行A", market="CN", type="FUND")
+
+        class _StubNav:
+            async def fetch_nav_history(self, a, start_date=None):
+                from fcli.sources.fund_nav import NavPoint
+
+                return [
+                    NavPoint(nav=1.9, date=d(2026, 10, 29)),
+                    NavPoint(nav=1.8983, date=d(2026, 10, 30)),
+                ]
+
+        async def _add_ok(codes):
+            return 1
+
+        async def _list_one():
+            return [asset]
+
+        monkeypatch.setattr(wl, "add_assets", _add_ok)
+        monkeypatch.setattr(wl, "list_assets", _list_one)
+        monkeypatch.setattr(history_service, "_fund_nav_source", _StubNav())
+
+        await _add_by_code("003376")
+
+        # 回填落在默认库（FCLI_DATA_DIR，conftest 已指 tmp）
+
+        async with db.session():
+            n = await db.fetch_one("SELECT COUNT(*) AS n FROM asset_price_history WHERE code = '003376'")
+        assert n["n"] >= 1, "回填数据未落库（C1 回归）"

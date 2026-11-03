@@ -1,7 +1,7 @@
 [project]
 name = "fcli"
-version = "0.2.0"
-description = "Command-line financial tool for stock/forex/gold tracking - Now with PostgreSQL!"
+version = "6.0.0"
+description = "小而美的自选行情/ETF折溢价 CLI（SQLite 单文件，v6）"
 authors = [
     {name = "User"}
 ]

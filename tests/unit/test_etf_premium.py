@@ -120,7 +120,7 @@ class PartialSaveStore(FakePremiumStore):
 async def test_etf_premium_requests_are_sequential_to_avoid_source_rate_limits():
     import asyncio
 
-    from fcli.kline import gather_premium_history
+    from fcli.premium import gather_premium_history
 
     class SequentialProbeScraper:
         def __init__(self) -> None:
