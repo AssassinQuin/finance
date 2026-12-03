@@ -15,6 +15,8 @@ fcli watchlist rm 513100 / ls / clear
 fcli premium [codes] [--since YYYY-MM-DD]
                                   # 折溢价历史 + 今年/近3年/历史百分位
                                   # 默认 codes = watchlist 中的场内 ETF
+fcli gold [--skip-imf] [--save DIR]
+                                  # 黄金月度复核（新浪XAU日线/200日均线 + FRED/ECB宏观 + IMF央行净购金）
 python -m fcli                    # 等价入口
 ```
 
@@ -22,8 +24,8 @@ python -m fcli                    # 等价入口
 
 ```
 src/fcli/
-├── cli.py             # Typer 入口：行情(默认)/watchlist/premium 全部命令体
-├── config.py          # Settings 单类平铺（.env FCLI_ 前缀覆盖）
+├── cli.py             # Typer 入口：行情(默认)/watchlist/premium/gold 全部命令体
+├── config.py          # Settings 单类平铺（.env FCLI_ 前缀覆盖；fred_api_key 兼容 FRED_API_KEY）
 ├── db.py              # aiosqlite 模块级 API：init/close/session + fetch/execute
 ├── models.py          # 全部 pydantic 模型（Asset/Quote/ETFPremiumHistory/AssetPricePoint + 3 枚举）
 ├── codemap.py         # code↔market/type/secid/sina码 唯一真相源
@@ -36,6 +38,7 @@ src/fcli/
 │   └── fund_nav.py    #   pingzhongdata 日净值（fundgz 已死的替代）
 ├── kline.py           # 日 K 双源（东财主/腾讯回退，不复权收盘价）
 ├── premium.py         # 折溢价：抓取对齐 + SQLite store + 百分位（CDF 语义）
+├── gold.py            # 黄金月度复核：新浪XAU日线 + FRED/ECB宏观 + IMF央行储备（零新增依赖）
 ├── history.py         # 资产价格/净值历史：record_from_quotes(自动) + backfill + store
 ├── watchlist.py       # 持仓 service + FileStorage（~/.fcli/watchlist.json）
 ├── render.py          # Rich 表格/面板 + run_command

@@ -8,10 +8,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from fcli.codemap import code_mapper  # noqa: E402
-from fcli.logger import get_logger  # noqa: E402
-from fcli.models import Asset, AssetType  # noqa: E402
-from fcli.sources import QuoteSourceABC  # noqa: E402
+from fcli.codemap import code_mapper
+from fcli.logger import get_logger
+from fcli.models import Asset, AssetType
+from fcli.sources import QuoteSourceABC
 
 logger = get_logger("fcli.watchlist")
 
@@ -35,10 +35,14 @@ class WatchlistService:
         首次查行情时由行情源带回真实名称）。"""
         if not codes:
             return 0
-        added = 0
+        resolved: list[Asset] = []
         for code in codes:
             asset = code_mapper.create_asset(code)
-            asset = await self._resolve_type(asset)
+            resolved.append(await self._resolve_type(asset))
+        if hasattr(self._storage, "add_many"):
+            return await self._storage.add_many(resolved)
+        added = 0
+        for asset in resolved:
             if await self._storage.add(asset):
                 added += 1
         return added
@@ -74,9 +78,12 @@ class WatchlistService:
         """Remove multiple assets from watchlist. Returns count removed."""
         if not codes:
             return 0
+        upper_codes = [c.upper() for c in codes]
+        if hasattr(self._storage, "remove_many"):
+            return await self._storage.remove_many(upper_codes)
         removed = 0
-        for code in codes:
-            if await self._storage.remove(code.upper()):
+        for code in upper_codes:
+            if await self._storage.remove(code):
                 removed += 1
         return removed
 
@@ -114,17 +121,22 @@ class FileStorage:
             with open(self.storage_file, encoding="utf-8") as f:
                 loaded: dict = json.load(f)
                 return loaded
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError) as e:
+            logger.warning(f"Failed to read watchlist file {self.storage_file}: {e}")
             return {"assets": []}
 
     async def load(self) -> list[Asset]:
         data = await asyncio.to_thread(self._read_json)
         assets = []
+        skipped = 0
         for asset_dict in data.get("assets", []):
             try:
                 assets.append(Asset(**asset_dict))
-            except Exception:
-                continue
+            except Exception as e:
+                skipped += 1
+                logger.warning(f"Skipped invalid watchlist entry {asset_dict!r}: {e}")
+        if skipped:
+            logger.warning(f"Loaded {len(assets)} watchlist assets, skipped {skipped} invalid entries")
         return assets
 
     async def save(self, assets: list[Asset]):
@@ -132,21 +144,36 @@ class FileStorage:
         await asyncio.to_thread(self._atomic_write, data)
 
     async def add(self, asset: Asset) -> bool:
+        return (await self.add_many([asset])) > 0
+
+    async def add_many(self, new_assets: list[Asset]) -> int:
+        if not new_assets:
+            return 0
         assets = await self.load()
-        if any(a.code == asset.code for a in assets):
-            return False
-        assets.append(asset)
-        await self.save(assets)
-        return True
+        existing = {a.code for a in assets}
+        added = 0
+        for asset in new_assets:
+            if asset.code not in existing:
+                assets.append(asset)
+                existing.add(asset.code)
+                added += 1
+        if added:
+            await self.save(assets)
+        return added
 
     async def remove(self, code: str) -> bool:
+        return (await self.remove_many([code])) > 0
+
+    async def remove_many(self, codes: list[str]) -> int:
+        if not codes:
+            return 0
+        targets = set(codes)
         assets = await self.load()
-        original_count = len(assets)
-        assets = [a for a in assets if a.code != code]
-        if len(assets) < original_count:
-            await self.save(assets)
-            return True
-        return False
+        kept = [a for a in assets if a.code not in targets]
+        removed = len(assets) - len(kept)
+        if removed:
+            await self.save(kept)
+        return removed
 
     async def get(self, code: str) -> Asset | None:
         assets = await self.load()
@@ -167,3 +194,5 @@ from fcli.http import http_client  # noqa: E402
 from fcli.sources.fund_nav import FundNavQuoteSource  # noqa: E402
 
 watchlist_service = WatchlistService(storage=FileStorage(), fund_probe=FundNavQuoteSource(http_client=http_client))
+
+__all__ = ["WatchlistService", "FileStorage", "watchlist_service"]

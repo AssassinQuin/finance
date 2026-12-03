@@ -31,6 +31,24 @@ CREATE TABLE IF NOT EXISTS asset_price_history (
     source     TEXT NOT NULL,
     PRIMARY KEY (code, trade_date)
 );
+CREATE TABLE IF NOT EXISTS treasury_yield_history (
+    trade_date TEXT NOT NULL,
+    y2 REAL,
+    y5 REAL,
+    y10 REAL,
+    y30 REAL,
+    PRIMARY KEY (trade_date)
+);
+CREATE TABLE IF NOT EXISTS index_valuation_history (
+    index_code    TEXT NOT NULL,
+    trade_date    TEXT NOT NULL,
+    pe            REAL,
+    pb            REAL,
+    pe_percentile REAL,
+    pb_percentile REAL,
+    dividend_yield REAL,
+    PRIMARY KEY (index_code, trade_date)
+);
 """
 
 _conn: aiosqlite.Connection | None = None
@@ -107,3 +125,6 @@ async def execute_many(sql: str, seq_args: list[tuple]) -> int:
     cur = await _c().executemany(sql, seq_args)
     await _c().commit()
     return cur.rowcount
+
+
+__all__ = ["init", "close", "session", "fetch_one", "fetch_all", "execute", "execute_many"]

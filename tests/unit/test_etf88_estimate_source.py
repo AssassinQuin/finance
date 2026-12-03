@@ -14,7 +14,7 @@ _VALID = {
         {
             "fundcode": "007605",
             "fundname": "嘉实沪深300红利低波动ETF联接A",
-            "gzdate": "2026-10-30",
+            "gzdate": "2026-12-02",
             "gztime": "13:11",
             "gzprice": "1.6270",
             "gzzf": "0.06",
@@ -56,7 +56,7 @@ async def test_fetch_single_builds_estimate_quote():
     assert q.name == "嘉实沪深300红利低波动ETF联接A"
     assert q.extra["strategy"] == "权益被动型"
     assert q.extra["alt_model"] is False
-    assert q.update_time.month == 10 and q.update_time.day == 30
+    assert q.update_time.month == 12 and q.update_time.day == 2
     assert q.update_time.hour == 13 and q.update_time.minute == 11
 
 

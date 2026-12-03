@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[3]
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 PROJECT_ENV_PATH = str(PACKAGE_ROOT / ".env")
 
 
@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     proxy_enabled: bool = Field(default=False)
     proxy_http: str = Field(default="")
     proxy_https: str = Field(default="")
+    fred_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("FCLI_FRED_API_KEY", "FRED_API_KEY"),
+    )
 
     # ── 缓存 TTL（秒，按资产类型 × 交易时段）─────────────────────
     stock_trading_ttl: int = Field(default=30)

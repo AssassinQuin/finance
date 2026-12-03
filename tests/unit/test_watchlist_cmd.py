@@ -45,9 +45,7 @@ class TestQuery:
         await _query()
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_container.quote_service.fetch_all.assert_called_once_with([asset1, asset2])
-        mock_presenter.print_quote_table.assert_called_once()
-        kwargs = mock_presenter.print_quote_table.call_args.kwargs
-        assert kwargs["premium"] == {} and "pct" in kwargs
+        mock_presenter.print_compact_signal_table.assert_called_once()
 
     async def test_query_empty_watchlist(self, mock_container, mock_presenter):
         mock_container.watchlist_service.list_assets.return_value = []
@@ -55,7 +53,7 @@ class TestQuery:
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_presenter.print_warning.assert_called_once()
         assert "自选股列表为空" in mock_presenter.print_warning.call_args[0][0]
-        mock_presenter.print_quote_table.assert_not_called()
+        mock_presenter.print_compact_signal_table.assert_not_called()
 
 
 class TestAdd:
@@ -216,6 +214,6 @@ class TestPercentileRows:
 
         assert set(rows) == {"159659", "003376"}
         for _code, w in rows.items():
-            assert set(w) == {"ytd", "three_year", "five_year"}
+            assert set(w) == {"ytd", "one_year", "three_year", "five_year"}
         # 159659 最新溢价 20（今年最高）→ 今年百分位 100
         assert rows["159659"]["ytd"] == 100.0

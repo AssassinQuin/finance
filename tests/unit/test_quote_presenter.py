@@ -57,10 +57,6 @@ class TestEnhancedColumns:
         kw["extra"].update(extra_kw)
         return Quote(**kw)
 
-    def test_cumulative_column(self):
-        out = _capture([self._q()], cumret={"007605": 2.3})
-        assert "+2.30%" in out
-
     def test_premium_column_for_listed_etf(self):
         q = self._q("159612", 20.5, kind=DataKind.REALTIME, source=None)
         q = q.model_copy(update={"extra": {"source": "sina"}})

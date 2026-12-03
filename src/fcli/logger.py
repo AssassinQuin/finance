@@ -123,12 +123,13 @@ class StructuredLogger:
         try:
             yield context
         except Exception as e:
-            context.error = str(e)
-            self.error(f"{operation} failed", context)
-            raise
-        finally:
             context.duration_ms = (time.time() - start_time) * 1000
-            self.info(f"{operation} completed", context)
+            context.error = str(e)
+            self.error(f"{operation} failed", context=context)
+            raise
+        else:
+            context.duration_ms = (time.time() - start_time) * 1000
+            self.info(f"{operation} completed", context=context)
 
 
 quote_logger = StructuredLogger("fcli.quote")
@@ -137,3 +138,6 @@ quote_logger = StructuredLogger("fcli.quote")
 def get_logger(name: str) -> StructuredLogger:
     """获取结构化日志器"""
     return StructuredLogger(name)
+
+
+__all__ = ["LogContext", "StructuredLogger", "configure_logging", "get_logger", "quote_logger"]

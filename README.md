@@ -19,6 +19,9 @@ fcli watchlist clear              # 清空
 fcli premium                      # ETF 折溢价历史 + 今年/近3年/历史百分位
                                   # 默认 = watchlist 中的场内 ETF
 fcli premium 513100 159659 --since 2023-11-03   # 指定代码 + 3 年回填
+fcli gold                         # 黄金月度复核（伦敦金/200日均线 + FRED/ECB宏观 + IMF央行净购金）
+fcli gold --skip-imf              # 跳过 IMF 快查金价与宏观
+fcli gold --save /tmp/gold-snap   # 同时落盘原始 JSON 快照
 ```
 
 `fcli` 等价于 `python -m fcli`。
@@ -35,6 +38,7 @@ fcli premium 513100 159659 --since 2023-11-03   # 指定代码 + 3 年回填
 FCLI_LOG_LEVEL=INFO
 FCLI_DATA_DIR=~/.fcli        # watchlist/db/cache 共同根目录
 FCLI_QUOTE_PRIORITY=["eastmoney","sina","etf88","fund_nav"]
+FRED_API_KEY=...             # 可选，fcli gold 拉取 FRED 宏观序列（也支持 FCLI_FRED_API_KEY）
 ```
 
 ## 开发

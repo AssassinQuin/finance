@@ -79,19 +79,24 @@ class TestBackfill:
 class TestSnapshotSemantics:
     async def test_snapshot_does_not_overwrite_backfilled_close(self):
         """缺陷修复：盘中快照不得覆盖已回填的同日真实收盘价（INSERT OR IGNORE）。"""
-        from datetime import date
 
         from fcli import db
         from fcli.history import AssetHistoryService, AssetPriceHistoryStore
         from fcli.models import AssetPricePoint
 
         async with db.session(":memory:"):
+            from fcli.times import now_for_market
+
             store = AssetPriceHistoryStore()
-            # 回填先落真实收盘价 2.235
+            # 回填先落真实收盘价 2.235（与快照同日：record_from_quotes 按市场时区取当日）
             await store.upsert_batch(
                 [
                     AssetPricePoint(
-                        code="513100", trade_date=date(2026, 11, 3), price=2.235, data_kind="close", source="kline"
+                        code="513100",
+                        trade_date=now_for_market(Market.CN).date(),
+                        price=2.235,
+                        data_kind="close",
+                        source="kline",
                     )
                 ]
             )

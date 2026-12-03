@@ -140,7 +140,7 @@ class AssetPriceHistoryStore:
 
     async def get_series(self, code: str) -> list[AssetPricePoint]:
         """单资产价格/净值序列（百分位/分析用公共入口）。"""
-        return await self._store.get_history(code)
+        return await self.get_history(code)
 
     async def insert_ignore_batch(self, points: list[AssetPricePoint]) -> int:
         """只补洞不覆盖（盘中快照专用；权威收盘价由 backfill 的 upsert 写入）。"""

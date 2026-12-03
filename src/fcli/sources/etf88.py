@@ -14,8 +14,7 @@ from datetime import date, datetime
 from fcli.http import HttpClient
 from fcli.logger import quote_logger as logger
 from fcli.models import Asset, AssetType, DataKind, Quote
-
-from . import QuoteSourceABC
+from fcli.sources.base import QuoteSourceABC
 
 _STALE_DAYS = 10
 

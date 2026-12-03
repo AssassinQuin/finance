@@ -15,9 +15,8 @@ from zoneinfo import ZoneInfo
 from fcli.http import HttpClient
 from fcli.logger import quote_logger as logger
 from fcli.models import Asset, AssetType, DataKind, Quote
+from fcli.sources.base import QuoteSourceABC
 from fcli.times import utcnow
-
-from . import QuoteSourceABC
 
 _NET_WORTH_RE = re.compile("var\\s+Data_netWorthTrend\\s*=\\s*(\\[.*?\\]);", re.S)
 _NAME_RE = re.compile('var\\s+fS_name\\s*=\\s*"([^"]*)"')

@@ -1,4 +1,5 @@
-from datetime import datetime, time, timezone
+import calendar
+from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from fcli.config import config
@@ -20,6 +21,13 @@ def utcnow() -> datetime:
 def now_for_market(market: Market) -> datetime:
     tz = MARKET_TIMEZONES.get(market, ZoneInfo("UTC"))
     return datetime.now(tz).replace(tzinfo=None)
+
+
+def years_ago(d: date, years: int) -> date:
+    """安全回推 N 年（闰日 2/29 回退到目标年 2/28，不抛 ValueError）。"""
+    target_year = d.year - years
+    max_day = calendar.monthrange(target_year, d.month)[1]
+    return date(target_year, d.month, min(d.day, max_day))
 
 
 def _parse_time(time_str: str) -> time:
@@ -56,3 +64,6 @@ def is_trading_hours(market: Market, check_time: datetime | None = None) -> bool
     elif market == Market.GLOBAL:
         return weekday < 5
     return False
+
+
+__all__ = ["DATE_FORMAT", "MARKET_TIMEZONES", "utcnow", "now_for_market", "years_ago", "is_trading_hours"]

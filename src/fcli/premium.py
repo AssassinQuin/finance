@@ -209,6 +209,11 @@ from fcli.watchlist import watchlist_service  # noqa: E402
 
 
 async def default_codes() -> list[str]:
-    """watchlist 中 type==FUND 且场内（is_likely_listed）的 code；空返回 []。"""
+    """watchlist 中 type==FUND 且 ETF（15/51/56/58 或名称含 ETF）的 code；空返回 []。"""
     assets = await watchlist_service.list_assets()
-    return [a.code for a in assets if a.type == AssetType.FUND and code_mapper.is_likely_listed(a.code)]
+    return [
+        a.code
+        for a in assets
+        if a.type == AssetType.FUND
+        and a.code.startswith(("15", "51", "56", "58"))
+    ]

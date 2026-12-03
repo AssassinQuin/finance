@@ -13,9 +13,8 @@ from fcli.codemap import code_mapper
 from fcli.http import HttpClient
 from fcli.logger import quote_logger as logger
 from fcli.models import Asset, AssetType, Market
+from fcli.sources.base import QuoteSourceABC
 from fcli.times import utcnow
-
-from . import QuoteSourceABC
 
 CN_QUOTE_URL = "https://hq.sinajs.cn/list={code}"
 SINA_REFERER = "https://finance.sina.com.cn"
