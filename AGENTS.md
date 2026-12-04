@@ -9,7 +9,10 @@ FCLI 是一个小而美的自选行情/折溢价命令行工具：Python + async
 ## CLI（全部命令）
 
 ```bash
-fcli                              # 默认：关注列表行情表（含溢价列/累计收益列）
+fcli                              # 默认：自选信号表（按今日涨幅降序）；低频数据读本地库，12 小时内不重拉
+fcli --refresh                    # 强制刷新国债/估值/ETF 溢价与历史净值（绕过 TTL）
+fcli signal                       # 完整自选信号表（与 fcli 共用同步门控）
+fcli rates                        # 国债收益率 + 1/3/5 年分位（独立命令，每次重拉）
 fcli watchlist add 513100 159612  # 纯代码添加；新代码自动回填历史价格/净值
 fcli watchlist rm 513100 / ls / clear
 fcli premium [codes] [--since YYYY-MM-DD]
@@ -60,7 +63,8 @@ src/fcli/
 - App（IOPV/实时估算）口径 = 现价 ÷（最新官方净值 × 隔夜指数 × 汇率），两口径差 ≈ 隔夜美股波幅
 
 ### 存储
-- SQLite `~/.fcli/fcli.db`（WAL），2 张表：`etf_premium_history`、`asset_price_history`（日期 ISO TEXT）
+- SQLite `~/.fcli/fcli.db`（WAL），5 张表：`etf_premium_history`、`asset_price_history`、`treasury_yield_history`、`index_valuation_history`、`sync_state`（日期 ISO TEXT）
+- **低频数据同步门控**（`fcli` / `fcli signal` 共用）：`sync_state(key, synced_at, scope)` 记溢价+净值历史 / 国债 / 估值三类上次整类成功的时间；`FCLI_SYNC_TTL`（默认 12h）内直接读本地库，失败不盖章、写进汇总行、下次重试；`fcli --refresh` 强制更新
 - **db.session() 必须包住 DB 访问**：aiosqlite 连接线程非 daemon，不 close 阻塞进程退出
 - 旧 PG（asyncpg）已弃用；同库其他项目（novels 等）的表未动
 

@@ -12,6 +12,7 @@ pip install -e .        # 或 uv pip install -e .
 
 ```bash
 fcli                              # 关注列表行情（价格/涨跌/振幅/累计收益/溢价，多源路由）
+fcli --refresh                    # 强制刷新低频数据（国债/估值/ETF 溢价与历史）
 fcli watchlist add 513100 159612  # 添加自选（纯代码；自动回填历史价格/净值）
 fcli watchlist rm 513100          # 删除
 fcli watchlist ls                 # 列表
@@ -38,6 +39,7 @@ fcli gold --save /tmp/gold-snap   # 同时落盘原始 JSON 快照
 FCLI_LOG_LEVEL=INFO
 FCLI_DATA_DIR=~/.fcli        # watchlist/db/cache 共同根目录
 FCLI_QUOTE_PRIORITY=["eastmoney","sina","etf88","fund_nav"]
+FCLI_SYNC_TTL=43200          # 低频数据同步缓存 TTL（秒，默认 12 小时）
 FRED_API_KEY=...             # 可选，fcli gold 拉取 FRED 宏观序列（也支持 FCLI_FRED_API_KEY）
 ```
 

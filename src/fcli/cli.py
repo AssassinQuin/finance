@@ -1,15 +1,19 @@
 """FCLI 命令入口：默认行情 / watchlist / premium / gold."""
 
 import asyncio
-from datetime import date
+from collections.abc import Coroutine
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 import typer
 
 from fcli import db, render
 from fcli.cache import file_cache
 from fcli.codemap import code_mapper
+from fcli.config import config
 from fcli.exceptions import AssetNotFoundError
 from fcli.gold import GoldSnapshot, gold_service
 from fcli.history import history_service
@@ -19,7 +23,7 @@ from fcli.models import Asset, AssetType, Quote
 from fcli.premium import default_codes, premium_service
 from fcli.quotes import quote_service
 from fcli.render import ConsolePresenter, run_command
-from fcli.times import years_ago
+from fcli.times import utcnow, years_ago
 from fcli.watchlist import watchlist_service
 
 logger = get_logger("fcli.cli")
@@ -34,11 +38,14 @@ app = typer.Typer(
 
 
 @app.callback(invoke_without_command=True)
-def _default(ctx: typer.Context):
+def _default(
+    ctx: typer.Context,
+    refresh: Annotated[bool, typer.Option("--refresh", help="强制刷新国债、估值、ETF 溢价与历史净值")] = False,
+) -> None:
     """默认行为：查询自选行情"""
     if ctx.invoked_subcommand is not None:
         return
-    run_command(_query(), "获取行情失败")
+    run_command(_query(force=refresh), "获取行情失败")
 
 
 # ---------------------------------------------------------------------------
@@ -46,8 +53,8 @@ def _default(ctx: typer.Context):
 # ---------------------------------------------------------------------------
 
 
-async def _query():
-    """默认 fin：更新数据 + 简洁信号表（代码/名称/现价/涨跌/信号/建议）。"""
+async def _query(*, force: bool = False) -> None:
+    """默认 fin：按需同步低频数据（TTL 门控）+ 简洁信号表（代码/名称/现价/涨跌/信号/建议）。"""
     with ConsolePresenter.status("更新自选数据..."):
         assets = await watchlist_service.list_assets()
         if not assets:
@@ -56,16 +63,14 @@ async def _query():
         quotes = await quote_service.fetch_all(assets)
         async with db.session():
             await _record_history_snapshot(quotes)
-            await _auto_refresh(assets)
-            n_rates = await _auto_rates()
-            n_val = await _auto_valuations()
+            report = await _sync_if_stale(assets, force=force)
             premium, pct = await asyncio.gather(_latest_premiums(assets), _percentile_rows(assets))
             trends = {a.code: await _trend(a) for a in assets}
             cn10 = await _cn10y_percentile()
             valuations = await _equity_valuations()
         rows = _build_signal_rows(assets, quotes, premium, pct, trends, valuations, cn10)
     ConsolePresenter.print_compact_signal_table(rows)
-    ConsolePresenter.print_info(f"数据已更新：国债 {n_rates} 条、估值 {n_val} 条、ETF 溢价/净值历史")
+    ConsolePresenter.print_info(_format_sync_summary(report))
 
 
 async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
@@ -81,102 +86,238 @@ async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
         return {}
 
 
+# ---------------------------------------------------------------------------
+# 低频数据同步门控（溢价+净值历史 / 国债 / 估值）
+# 时间戳存 SQLite 而非 FileCache：cli 的 file_cache 与 quotes 的 FileCache() 是同一文件的两个实例，
+# 互相整文件覆盖——放 FileCache 会让每次同步都打掉行情缓存。
+# ---------------------------------------------------------------------------
+
+_SYNC_HISTORY, _SYNC_TREASURY, _SYNC_VALUATION = "history", "treasury", "valuation"
+_SYNC_LABELS = {_SYNC_TREASURY: "国债", _SYNC_VALUATION: "估值", _SYNC_HISTORY: "溢价+净值历史"}
+_CN_TZ = ZoneInfo("Asia/Shanghai")
+
+
+@dataclass
+class _SyncReport:
+    """一次门控的结果：成功的类别文案、失败的（类别, 原因）、三类里最早的同步时间（naive UTC）。"""
+
+    synced: list[str] = field(default_factory=list)
+    failed: list[tuple[str, str]] = field(default_factory=list)
+    earliest_synced_at: datetime | None = None
+
+
+async def _load_sync_state() -> dict[str, tuple[datetime, str]]:
+    """sync_state 全表：key → (synced_at, scope)。时间戳解析不了的条目视为未同步（R12 留痕）。"""
+    state: dict[str, tuple[datetime, str]] = {}
+    for row in await db.fetch_all("SELECT key, synced_at, scope FROM sync_state"):
+        try:
+            state[row["key"]] = (datetime.fromisoformat(row["synced_at"]), row["scope"] or "")
+        except (TypeError, ValueError) as e:
+            logger.warning(f"ignoring corrupt sync_state entry {row['key']!r}: {e}")
+    return state
+
+
+def _sync_due(
+    state: dict[str, tuple[datetime, str]],
+    key: str,
+    now: datetime,
+    *,
+    force: bool,
+    codes: set[str] | None = None,
+) -> bool:
+    """是否需要同步：--refresh / 从未成功 / 超过 TTL /（仅 history）自选里有上次没覆盖到的代码。"""
+    if force or key not in state:
+        return True
+    synced_at, scope = state[key]
+    if codes and not codes.issubset({c for c in scope.split(",") if c}):
+        return True
+    return now - synced_at >= timedelta(seconds=config.sync_ttl)
+
+
+async def _mark_synced(key: str, *, scope: str = "") -> datetime:
+    """盖时间戳（naive UTC ISO）并返回写入的时间。"""
+    ts = utcnow()
+    await db.execute(
+        "INSERT OR REPLACE INTO sync_state (key, synced_at, scope) VALUES (?, ?, ?)",
+        key,
+        ts.isoformat(),
+        scope,
+    )
+    return ts
+
+
+async def _sync_history(assets: list[Asset]) -> int:
+    """溢价 + 价格/净值历史同步；有任何失败即抛，由门控统一记为失败。"""
+    failures = await _auto_refresh(assets)
+    if failures:
+        raise RuntimeError("、".join(failures))
+    return len(assets)
+
+
+async def _sync_if_stale(assets: list[Asset], *, force: bool = False) -> _SyncReport:
+    """低频数据的 TTL 门控：只同步需要的类，整类成功才盖时间戳。
+
+    顺序：溢价+净值历史 → 国债 → 估值。失败不盖章（下次重试），原因进 report.failed（R12）。
+    """
+    now = utcnow()
+    codes = {a.code for a in assets}
+    state = await _load_sync_state()
+    report = _SyncReport()
+    done: dict[str, str] = {}
+
+    async def run(key: str, coro: Coroutine[Any, Any, int], ok_text: str, *, scope: str = "") -> None:
+        """跑一步同步：整步成功才盖时间戳；任何异常不盖章、记为失败。"""
+        try:
+            n = await coro
+            ts = await _mark_synced(key, scope=scope)
+        except Exception as e:
+            logger.warning(f"sync failed for {key}: {e}")
+            report.failed.append((_SYNC_LABELS[key], str(e)))
+            return
+        state[key] = (ts, scope)
+        done[key] = ok_text.format(n=n)
+
+    if _sync_due(state, _SYNC_HISTORY, now, force=force, codes=codes):
+        await run(_SYNC_HISTORY, _sync_history(assets), _SYNC_LABELS[_SYNC_HISTORY], scope=",".join(sorted(codes)))
+    if _sync_due(state, _SYNC_TREASURY, now, force=force):
+        await run(_SYNC_TREASURY, _auto_rates(), "国债 {n} 条")
+    if _sync_due(state, _SYNC_VALUATION, now, force=force):
+        await run(_SYNC_VALUATION, _auto_valuations(), "估值 {n} 条")
+
+    report.synced = [done[k] for k in (_SYNC_TREASURY, _SYNC_VALUATION, _SYNC_HISTORY) if k in done]
+    report.earliest_synced_at = min(ts for ts, _scope in state.values()) if state else None
+    return report
+
+
+def _format_sync_summary(report: _SyncReport) -> str:
+    """汇总行：读本地库 / 已同步 / 失败（沿用本地数据，下次重试）。"""
+    ttl = config.sync_ttl
+    if ttl >= 3600 and ttl % 3600 == 0:
+        ttl_text = f"{ttl // 3600} 小时"
+    elif ttl >= 60 and ttl % 60 == 0:
+        ttl_text = f"{ttl // 60} 分钟"
+    else:
+        ttl_text = f"{ttl} 秒"
+    if not report.synced and not report.failed:
+        ts = report.earliest_synced_at
+        ts_text = "未知" if ts is None else ts.replace(tzinfo=timezone.utc).astimezone(_CN_TZ).strftime("%m-%d %H:%M")
+        return f"读本地库 · 上次同步 {ts_text}（{ttl_text}内不重拉；fin --refresh 强制更新）"
+    failed_text = f"失败：{'、'.join(f'{k}（{r}）' for k, r in report.failed)}→ 沿用本地数据，下次重试"
+    if report.synced and report.failed:
+        return f"已同步：{'、'.join(report.synced)}；{failed_text}"
+    if report.failed:
+        return failed_text
+    return f"已同步：{'、'.join(report.synced)}"
+
+
 async def _auto_rates() -> int:
-    """自动更新国债收益率历史（2Y/5Y/10Y/30Y），fin 运行时静默执行。"""
-    try:
-        rows: list[dict] = []
-        for page in range(1, 10):
-            params = dict(_RATES_PARAMS, pageNumber=str(page))
-            data = await http_client.fetch(_RATES_URL, params=params)
-            batch = (data or {}).get("result", {}).get("data", [])
-            if not batch:
-                break
-            rows.extend(batch)
-        if not rows:
-            return 0
-        values = []
-        for row in rows:
-            d = row.get("SOLAR_DATE")
-            if not d:
-                continue
-            values.append(
-                (
-                    date.fromisoformat(str(d)[:10]).isoformat(),
-                    row.get("EMM00588704"),
-                    row.get("EMM00166462"),
-                    row.get("EMM00166466"),
-                    row.get("EMM00166469"),
-                )
+    """同步国债收益率历史（2Y/5Y/10Y/30Y）；失败抛错，由同步门控写进汇总行。
+
+    增量翻页：库非空时翻到某页最旧日期 ≤ 库内最新日期为止（通常 1 页）；库空则翻到空页。
+    """
+    newest = await db.fetch_one("SELECT MAX(trade_date) AS max_date FROM treasury_yield_history")
+    max_existing = newest["max_date"] if newest else None
+    rows: list[dict] = []
+    for page in range(1, 10):
+        params = dict(_RATES_PARAMS, pageNumber=str(page))
+        data = await http_client.fetch(_RATES_URL, params=params)
+        if not isinstance(data, dict):
+            raise RuntimeError("国债接口无响应")
+        batch = (data.get("result") or {}).get("data") or []
+        if not batch:
+            break
+        rows.extend(batch)
+        page_dates = [str(r.get("SOLAR_DATE"))[:10] for r in batch if r.get("SOLAR_DATE")]
+        if max_existing and page_dates and min(page_dates) <= max_existing:
+            break
+    values = []
+    for row in rows:
+        d = row.get("SOLAR_DATE")
+        if not d:
+            continue
+        values.append(
+            (
+                date.fromisoformat(str(d)[:10]).isoformat(),
+                row.get("EMM00588704"),
+                row.get("EMM00166462"),
+                row.get("EMM00166466"),
+                row.get("EMM00166469"),
             )
-        return await db.execute_many(
-            """
-            INSERT OR REPLACE INTO treasury_yield_history (trade_date, y2, y5, y10, y30)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            values,
         )
-    except Exception as e:
-        logger.warning(f"auto rates failed: {e}")
-        return 0
+    if not values:
+        raise RuntimeError("国债接口无数据")
+    return await db.execute_many(
+        """
+        INSERT OR REPLACE INTO treasury_yield_history (trade_date, y2, y5, y10, y30)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        values,
+    )
 
 
 async def _auto_valuations() -> int:
-    """自动更新指数估值（PE/PB/分位/股息率），fin 运行时静默执行。"""
-    try:
-        data = await http_client.fetch(
-            "https://danjuanfunds.com/djapi/index_eva/dj",
-            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://danjuanfunds.com/"},
-        )
-        items = (data or {}).get("data", {}).get("items", [])
-        if not items:
-            return 0
-        today = date.today().isoformat()
-        values = []
-        for it in items:
-            values.append(
-                (
-                    it.get("index_code", ""),
-                    today,
-                    it.get("pe") or None,
-                    it.get("pb") or None,
-                    (it.get("pe_percentile") or 0) * 100,
-                    (it.get("pb_percentile") or 0) * 100,
-                    (it.get("yeild") or 0) * 100,
-                )
+    """同步指数估值（PE/PB/分位/股息率）；失败抛错，由同步门控写进汇总行。"""
+    data = await http_client.fetch(
+        "https://danjuanfunds.com/djapi/index_eva/dj",
+        headers={"User-Agent": "Mozilla/5.0", "Referer": "https://danjuanfunds.com/"},
+    )
+    if not isinstance(data, dict):
+        raise RuntimeError("蛋卷接口无响应")
+    items = (data.get("data") or {}).get("items") or []
+    if not items:
+        raise RuntimeError("蛋卷接口无响应")
+    today = date.today().isoformat()
+    values = []
+    for it in items:
+        values.append(
+            (
+                it.get("index_code", ""),
+                today,
+                it.get("pe") or None,
+                it.get("pb") or None,
+                (it.get("pe_percentile") or 0) * 100,
+                (it.get("pb_percentile") or 0) * 100,
+                (it.get("yeild") or 0) * 100,
             )
-        return await db.execute_many(
-            """
-            INSERT OR REPLACE INTO index_valuation_history
-                (index_code, trade_date, pe, pb, pe_percentile, pb_percentile, dividend_yield)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            values,
         )
-    except Exception as e:
-        logger.warning(f"auto valuations failed: {e}")
-        return 0
+    return await db.execute_many(
+        """
+        INSERT OR REPLACE INTO index_valuation_history
+            (index_code, trade_date, pe, pb, pe_percentile, pb_percentile, dividend_yield)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        values,
+    )
 
 
-async def _auto_refresh(assets: list[Asset]) -> None:
-    """fin 一条命令的全量自愈：watchlist ETF 溢价 5 年更新 + 全资产 5 年价格回填。
+async def _auto_refresh(assets: list[Asset]) -> list[str]:
+    """fin 一条命令的历史自愈：watchlist ETF 溢价 5 年更新 + 全资产 5 年价格回填。
 
-    全部 upsert 幂等（重复跑只补新日期）；单步失败 warning 不阻塞行情（R12）。
+    全部 upsert 幂等（重复跑只补新日期）。返回失败说明（空 = 全部成功）；
+    单步失败不抛（R12：由同步门控写进汇总行，行情照常展示）。
     """
-    from datetime import date as _date
-
-    from fcli.times import years_ago
-
-    five_years_ago = years_ago(_date.today(), 5)
+    five_years_ago = years_ago(date.today(), 5)
     etf_codes = [a.code for a in assets if a.type == AssetType.FUND and _is_etf_asset(a)]
+    failures: list[str] = []
+    if etf_codes:
+        try:
+            records = await premium_service.update_history(etf_codes, start_date=five_years_ago)
+            fetched = {r.etf_code for r in records}
+            missing = [c for c in etf_codes if c not in fetched]
+            if missing:
+                failures.append(f"溢价缺失({','.join(missing)})")
+            if records and not premium_service.last_save_succeeded:
+                failures.append("溢价入库不完整")
+        except Exception as e:
+            failures.append(f"溢价({e})")
     try:
-        if etf_codes:
-            await premium_service.update_history(etf_codes, start_date=five_years_ago)
+        backfilled = await history_service.backfill(assets, since=five_years_ago)
+        failed_codes = [c for c, n in backfilled.items() if n == -1]
+        if failed_codes:
+            failures.append(f"回填失败({','.join(failed_codes)})")
     except Exception as e:
-        logger.warning(f"auto premium refresh failed: {e}")
-    try:
-        await history_service.backfill(assets, since=five_years_ago)
-    except Exception as e:
-        logger.warning(f"auto history backfill failed: {e}")
+        failures.append(f"回填({e})")
+    return failures
 
 
 async def _percentile_rows(assets: list[Asset]) -> dict[str, dict[str, float | None]]:
@@ -524,7 +665,7 @@ def _build_signal_rows(
     return rows
 
 
-async def _signal():
+async def _signal() -> None:
     """自选信号表：ETF 看溢价；债券看 10Y；股票看 PE+趋势；黄金看趋势。"""
     with ConsolePresenter.status("生成自选信号..."):
         assets = await watchlist_service.list_assets()
@@ -533,6 +674,7 @@ async def _signal():
             return
         quotes = await quote_service.fetch_all(assets)
         async with db.session():
+            report = await _sync_if_stale(assets, force=False)
             premium, pct = await asyncio.gather(_latest_premiums(assets), _percentile_rows(assets))
             trends = {a.code: await _trend(a) for a in assets}
             cn10 = await _cn10y_percentile()
@@ -542,6 +684,7 @@ async def _signal():
     ConsolePresenter.print_info("分位%：ETF=溢价1年分位；股票=PE分位；债券=10Y 1年分位；黄金=—。")
     ConsolePresenter.print_info("不加量=基础定投继续、只是不加速；暂停新增=停止新钱。")
     ConsolePresenter.print_info("ETF 看绝对溢价：<3% 加仓、3-8% 可买、8-12% 持有、>12% 暂停。")
+    ConsolePresenter.print_info(_format_sync_summary(report))
 
 
 def _is_etf_asset(asset: Asset) -> bool:

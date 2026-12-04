@@ -34,3 +34,23 @@ def test_watchlist_subcommands():
     assert r.exit_code == 0
     for sub in ("add", "rm", "ls", "clear"):
         assert sub in r.output
+
+
+def test_help_mentions_refresh():
+    r = runner.invoke(app, ["-h"])
+    assert r.exit_code == 0
+    assert "--refresh" in r.output
+
+
+def test_refresh_flag_forces_sync(monkeypatch):
+    """--refresh 必须把 force=True 传到 _query；不带参数时 force=False。
+
+    _query / run_command 均替换为同步桩：真 run_command 走 asyncio.run，会清掉主线程事件循环，
+    污染同会话后续的 pytest-asyncio 用例（session 级 loop）。
+    """
+    seen: list[bool] = []
+    monkeypatch.setattr("fcli.cli._query", lambda *, force=False: seen.append(force))
+    monkeypatch.setattr("fcli.cli.run_command", lambda coro, error_msg: None)
+    assert runner.invoke(app, ["--refresh"]).exit_code == 0
+    assert runner.invoke(app, []).exit_code == 0
+    assert seen == [True, False]

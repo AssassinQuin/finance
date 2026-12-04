@@ -57,12 +57,15 @@ def _patch(monkeypatch, calls: list[str], tmp_path) -> None:
     hs.get_series = AsyncMock(return_value=[])
     monkeypatch.setattr(cli, "history_service", hs)
 
-    monkeypatch.setattr(cli.ConsolePresenter, "print_quote_table", MagicMock())
+    monkeypatch.setattr(cli, "_auto_rates", AsyncMock(return_value=0))
+    monkeypatch.setattr(cli, "_auto_valuations", AsyncMock(return_value=0))
+    monkeypatch.setattr(cli.ConsolePresenter, "print_compact_signal_table", MagicMock())
+    monkeypatch.setattr(cli.ConsolePresenter, "print_info", MagicMock())
 
 
 async def test_query_reads_premium_after_auto_refresh(monkeypatch, tmp_path):
     calls: list[str] = []
     _patch(monkeypatch, calls, tmp_path)
-    await cli._query()
+    await cli._query(force=True)
     assert "refresh" in calls and "read" in calls
     assert calls.index("refresh") < calls.index("read"), f"premium 应在 auto_refresh 之后读取，实际顺序: {calls}"

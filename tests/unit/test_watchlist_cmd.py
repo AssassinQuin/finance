@@ -1,10 +1,11 @@
 """Unit tests for watchlist commands."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from fcli.cli import _add, _query, _rm
+from fcli.cli import _add, _query, _rm, _signal, _SyncReport
 from tests.unit.conftest import make_sample_asset, make_sample_quote
 
 
@@ -17,6 +18,10 @@ def mock_container():
     mock.premium_service = AsyncMock()
     mock.history_service = AsyncMock()
     mock.file_cache = MagicMock()
+    # 同步门控 stub：命令级单测不联网（门控自身由 test_sync_gate.py 用真 SQLite 覆盖）
+    mock.sync = AsyncMock(
+        return_value=_SyncReport(synced=[], failed=[], earliest_synced_at=datetime(2026, 12, 4, 1, 0))
+    )
     with patch.multiple(
         "fcli.cli",
         watchlist_service=mock.watchlist_service,
@@ -24,6 +29,7 @@ def mock_container():
         premium_service=mock.premium_service,
         history_service=mock.history_service,
         file_cache=mock.file_cache,
+        _sync_if_stale=mock.sync,
     ):
         yield mock
 
@@ -45,6 +51,7 @@ class TestQuery:
         await _query()
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_container.quote_service.fetch_all.assert_called_once_with([asset1, asset2])
+        mock_container.sync.assert_awaited_once_with([asset1, asset2], force=False)
         mock_presenter.print_compact_signal_table.assert_called_once()
 
     async def test_query_empty_watchlist(self, mock_container, mock_presenter):
@@ -54,6 +61,23 @@ class TestQuery:
         mock_presenter.print_warning.assert_called_once()
         assert "自选股列表为空" in mock_presenter.print_warning.call_args[0][0]
         mock_presenter.print_compact_signal_table.assert_not_called()
+
+
+class TestSignal:
+    async def test_signal_uses_sync_gate_and_prints_summary(self, mock_container, mock_presenter):
+        """signal 与 fin 共用同步门控，并把汇总行打在最后。"""
+        asset = make_sample_asset("600519")
+        mock_container.watchlist_service.list_assets.return_value = [asset]
+        mock_container.quote_service.fetch_all.return_value = [make_sample_quote("600519")]
+        mock_container.sync.return_value = _SyncReport(earliest_synced_at=datetime(2026, 12, 4, 1, 12))
+
+        await _signal()
+
+        mock_container.sync.assert_awaited_once_with([asset], force=False)
+        mock_presenter.print_signal_table.assert_called_once()
+        assert mock_presenter.print_info.call_args_list[-1][0][0] == (
+            "读本地库 · 上次同步 12-04 09:12（12 小时内不重拉；fin --refresh 强制更新）"
+        )
 
 
 class TestAdd:
