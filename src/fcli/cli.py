@@ -12,13 +12,14 @@ from fcli.cache import file_cache
 from fcli.codemap import code_mapper
 from fcli.exceptions import AssetNotFoundError
 from fcli.gold import GoldSnapshot, gold_service
-from fcli.http import http_client
 from fcli.history import history_service
+from fcli.http import http_client
 from fcli.logger import get_logger
 from fcli.models import Asset, AssetType, Quote
 from fcli.premium import default_codes, premium_service
 from fcli.quotes import quote_service
 from fcli.render import ConsolePresenter, run_command
+from fcli.times import years_ago
 from fcli.watchlist import watchlist_service
 
 logger = get_logger("fcli.cli")
@@ -60,13 +61,11 @@ async def _query():
             n_val = await _auto_valuations()
             premium, pct = await asyncio.gather(_latest_premiums(assets), _percentile_rows(assets))
             trends = {a.code: await _trend(a) for a in assets}
-        cn10 = await _cn10y_percentile()
-        valuations = await _fetch_equity_valuations()
+            cn10 = await _cn10y_percentile()
+            valuations = await _equity_valuations()
         rows = _build_signal_rows(assets, quotes, premium, pct, trends, valuations, cn10)
     ConsolePresenter.print_compact_signal_table(rows)
-    ConsolePresenter.print_info(
-        f"数据已更新：国债 {n_rates} 条、估值 {n_val} 条、ETF 溢价/净值历史"
-    )
+    ConsolePresenter.print_info(f"数据已更新：国债 {n_rates} 条、估值 {n_val} 条、ETF 溢价/净值历史")
 
 
 async def _latest_premiums(assets: list[Asset]) -> dict[str, float]:
@@ -403,33 +402,23 @@ VALUATION_MAP = {
     "008163": "CSIH30269",  # 标普红利低波50 用中证红利低波做代理
     "012708": "CSIH30269",  # 东证红利低波 用中证红利低波做代理
     "007605": "CSI930740",  # 300红利低波
-    "110020": "SH000300",   # 沪深300
+    "110020": "SH000300",  # 沪深300
 }
 
 
-async def _fetch_equity_valuations() -> dict[str, dict]:
-    """蛋卷指数估值：PE/PB/分位（0-1 转百分比）。"""
-    try:
-        data = await http_client.fetch(
-            "https://danjuanfunds.com/djapi/index_eva/dj",
-            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://danjuanfunds.com/"},
-        )
-        items = (data or {}).get("data", {}).get("items", [])
-        out: dict[str, dict] = {}
-        for it in items:
-            out[it.get("index_code", "")] = {
-                "name": it.get("name", ""),
-                "pe": it.get("pe", 0) or 0,
-                "pb": it.get("pb", 0) or 0,
-                "pe_pct": (it.get("pe_percentile") or 0) * 100,
-                "pb_pct": (it.get("pb_percentile") or 0) * 100,
-                "yield": (it.get("yeild") or 0) * 100,
-                "date": it.get("date", ""),
-            }
-        return out
-    except Exception as e:
-        logger.warning(f"equity valuation fetch failed: {e}")
-        return {}
+async def _equity_valuations() -> dict[str, dict]:
+    """指数估值：读 index_valuation_history 最新一期（键 = index_code，pe_pct 为 0-100）。"""
+    rows = await db.fetch_all(
+        """
+        SELECT index_code, pe_percentile FROM index_valuation_history
+        WHERE trade_date = (SELECT MAX(trade_date) FROM index_valuation_history)
+        """
+    )
+    return {
+        r["index_code"]: {"pe_pct": float(r["pe_percentile"]) if r["pe_percentile"] is not None else 0.0}
+        for r in rows
+        if r["index_code"]
+    }
 
 
 async def _trend(asset: Asset) -> bool | None:
@@ -524,8 +513,14 @@ def _build_signal_rows(
                 "advice": advice,
                 "reason": reason,
                 "trend": trend,
+                "change_pct": quote.change_percent if quote else None,
             }
         )
+    # 按今日涨跌降序；没有行情的（None）排最后，涨跌相同保持自选顺序
+    rows.sort(
+        key=lambda r: (r["change_pct"] is not None, r["change_pct"] if r["change_pct"] is not None else float("-inf")),
+        reverse=True,
+    )
     return rows
 
 
@@ -540,8 +535,8 @@ async def _signal():
         async with db.session():
             premium, pct = await asyncio.gather(_latest_premiums(assets), _percentile_rows(assets))
             trends = {a.code: await _trend(a) for a in assets}
-        cn10 = await _cn10y_percentile()
-        valuations = await _fetch_equity_valuations()
+            cn10 = await _cn10y_percentile()
+            valuations = await _equity_valuations()
         rows = _build_signal_rows(assets, quotes, premium, pct, trends, valuations, cn10)
     ConsolePresenter.print_signal_table(rows)
     ConsolePresenter.print_info("分位%：ETF=溢价1年分位；股票=PE分位；债券=10Y 1年分位；黄金=—。")
@@ -567,43 +562,25 @@ def _asset_category(asset: Asset) -> str:
 
 
 async def _cn10y_percentile() -> dict | None:
-    """中国 10Y 国债收益率 + 1年/3年分位（债券基金信号口径）。"""
-    url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
-    params = {
-        "reportName": "RPTA_WEB_TREASURYYIELD",
-        "columns": "ALL",
-        "sortColumns": "SOLAR_DATE",
-        "sortTypes": "-1",
-        "pageSize": "1000",
-        "pageNumber": "1",
-    }
-    try:
-        from fcli.premium import percentile_rank
+    """中国 10Y 国债收益率 + 1年/3年分位（债券基金信号口径）；读 treasury_yield_history 本地库。"""
+    from fcli.premium import percentile_rank
 
-        data = await http_client.fetch(url, params=params)
-        rows = (data or {}).get("result", {}).get("data", [])
-        series: list[tuple[date, float]] = []
-        for row in rows:
-            d = row.get("SOLAR_DATE")
-            y = row.get("EMM00166466")
-            if d and y is not None:
-                series.append((date.fromisoformat(str(d)[:10]), float(y)))
-        if not series:
-            return None
-        series.sort()
-        latest_d, latest_y = series[-1]
-        today = date.today()
-        one_year = date(today.year - 1, today.month, today.day)
-        three_year = date(today.year - 3, today.month, today.day)
-        return {
-            "yield": latest_y,
-            "date": latest_d,
-            "pct_1y": percentile_rank(latest_y, [y for d, y in series if d >= one_year]),
-            "pct_3y": percentile_rank(latest_y, [y for d, y in series if d >= three_year]),
-        }
-    except Exception as e:
-        logger.warning(f"cn10y fetch failed: {e}")
+    rows = await db.fetch_all(
+        "SELECT trade_date, y10 FROM treasury_yield_history WHERE y10 IS NOT NULL ORDER BY trade_date"
+    )
+    series: list[tuple[date, float]] = [(date.fromisoformat(str(r["trade_date"])[:10]), float(r["y10"])) for r in rows]
+    if not series:
         return None
+    latest_d, latest_y = series[-1]
+    today = date.today()
+    one_year = years_ago(today, 1)
+    three_year = years_ago(today, 3)
+    return {
+        "yield": latest_y,
+        "date": latest_d,
+        "pct_1y": percentile_rank(latest_y, [y for d, y in series if d >= one_year]),
+        "pct_3y": percentile_rank(latest_y, [y for d, y in series if d >= three_year]),
+    }
 
 
 def _signal_rule_etf(p: float | None, premium: float | None) -> tuple[str, str]:
@@ -625,7 +602,7 @@ def _signal_rule_etf(p: float | None, premium: float | None) -> tuple[str, str]:
 
 def _signal_rule_bond(cn10: dict | None) -> tuple[str, str]:
     """10Y 收益率分位 → 债券基金建议（收益率高=便宜=可加仓）。"""
-    if not cn10:
+    if not cn10 or cn10.get("pct_1y") is None:
         return ("按计划定投", "10Y 数据不足")
     p = cn10["pct_1y"]
     y = cn10["yield"]
@@ -702,10 +679,7 @@ async def _rates():
                 INSERT OR REPLACE INTO treasury_yield_history (trade_date, y2, y5, y10, y30)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                [
-                    (x["date"].isoformat(), x["y2"], x["y5"], x["y10"], x["y30"])
-                    for x in series
-                ],
+                [(x["date"].isoformat(), x["y2"], x["y5"], x["y10"], x["y30"]) for x in series],
             )
         latest = series[-1]
         today = date.today()
@@ -720,11 +694,15 @@ async def _rates():
                 continue
             item = {"tenor": label, "latest": latest[key]}
             for name, start in windows.items():
-                item[name] = percentile_rank(latest[key], [x[key] for x in series if x["date"] >= start and x.get(key) is not None])
+                item[name] = percentile_rank(
+                    latest[key], [x[key] for x in series if x["date"] >= start and x.get(key) is not None]
+                )
             stats.append(item)
     ConsolePresenter.print_rates_table(stats)
     ConsolePresenter.print_info("收益率分位高=债券便宜=可加仓；低=债券贵=新增放缓。")
-    ConsolePresenter.print_info(f"数据：东财 RPTA_WEB_TREASURYYIELD，{series[0]['date']} 至 {latest['date']}，共 {len(series)} 条，已存 treasury_yield_history。")
+    ConsolePresenter.print_info(
+        f"数据：东财 RPTA_WEB_TREASURYYIELD，{series[0]['date']} 至 {latest['date']}，共 {len(series)} 条，已存 treasury_yield_history。"
+    )
 
 
 # ---------------------------------------------------------------------------

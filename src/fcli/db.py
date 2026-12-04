@@ -49,6 +49,11 @@ CREATE TABLE IF NOT EXISTS index_valuation_history (
     dividend_yield REAL,
     PRIMARY KEY (index_code, trade_date)
 );
+CREATE TABLE IF NOT EXISTS sync_state (
+    key       TEXT PRIMARY KEY,
+    synced_at TEXT NOT NULL,
+    scope     TEXT NOT NULL DEFAULT ''
+);
 """
 
 _conn: aiosqlite.Connection | None = None
