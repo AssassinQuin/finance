@@ -79,20 +79,47 @@ class TestBackfill:
         """增量：净值/K 线两条路径都从各自最新权威日（含）起补；库里没有的代码退回 since。"""
         svc = _make_service(kline={date(2026, 12, 5): 2.0})
         latest = date(2026, 12, 4)
-        svc._store.latest_authoritative_dates = AsyncMock(return_value={"007605": latest, "159612": latest})
         since = date(2021, 12, 7)
-
-        result = await svc.backfill(
-            [_asset("007605"), _asset("159612"), _asset("003376")], since=since, incremental=True
+        svc._store.latest_authoritative_dates = AsyncMock(
+            return_value={
+                "007605": {"pingzhongdata": latest},
+                "159612": {"kline": latest},
+                # 被"K 线失败→净值回退"写过的场内 ETF：行里混了净值来源
+                "159915": {"kline": date(2026, 11, 30), "pingzhongdata": latest},
+            }
         )
 
-        assert result == {"007605": 0, "159612": 1, "003376": 0}
-        svc._store.latest_authoritative_dates.assert_awaited_once_with(["007605", "159612", "003376"])
+        result = await svc.backfill(
+            [_asset("007605"), _asset("159612"), _asset("159915"), _asset("003376")], since=since, incremental=True
+        )
+
+        assert result == {"007605": 0, "159612": 1, "159915": 1, "003376": 0}
+        svc._store.latest_authoritative_dates.assert_awaited_once_with(["007605", "159612", "159915", "003376"])
         assert [c.kwargs["start_date"] for c in svc._fund_nav_source.fetch_nav_history.call_args_list] == [
             latest,
             since,
         ]
-        assert svc._kline_scraper.fetch_daily_close.call_args.args[2] == latest
+        # K 线起点：行里只有 K 线的代码增量；混了净值行的代码全量，让 K 线把净值写过的行盖回去
+        assert [c.args[2] for c in svc._kline_scraper.fetch_daily_close.call_args_list] == [latest, since]
+
+    async def test_backfill_incremental_nav_fallback_keeps_small_window(self):
+        """K 线失败后的净值回退：有权威行就从最新那天起，增量模式下不会用净值盖掉整段收盘价。"""
+        svc = _make_service()
+        latest = date(2026, 12, 4)
+        since = date(2021, 12, 7)
+        svc._store.latest_authoritative_dates = AsyncMock(
+            return_value={"159612": {"kline": latest}, "163806": {"pingzhongdata": latest}}
+        )
+        svc._kline_scraper.fetch_daily_close = AsyncMock(side_effect=RuntimeError("no kline"))
+
+        result = await svc.backfill([_asset("159612"), _asset("163806")], since=since, incremental=True)
+
+        assert result == {"159612": 0, "163806": 0}
+        assert [c.args[2] for c in svc._kline_scraper.fetch_daily_close.call_args_list] == [latest, since]
+        assert [c.kwargs["start_date"] for c in svc._fund_nav_source.fetch_nav_history.call_args_list] == [
+            latest,
+            latest,
+        ]
 
 
 class TestSnapshotSemantics:

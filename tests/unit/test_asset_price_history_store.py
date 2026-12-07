@@ -52,14 +52,20 @@ async def test_get_summary_counts_and_range():
 
 
 async def test_latest_authoritative_dates_ignores_quote_rows():
-    """增量起点只认权威行（K 线/净值）；只有行情快照的代码、没数据的代码都不在返回里。"""
+    """按来源取最新权威行（K 线/净值）；行情快照行不算，只有快照或没数据的代码不在返回里。"""
     store = AssetPriceHistoryStore()
     await store.upsert_batch([_p(d=date(2026, 12, 3))])
     await store.insert_ignore_batch([_p(d=date(2026, 12, 7), source="quote")])
     await store.upsert_batch([_p(code="000218", d=date(2026, 12, 4), kind="nav", source="pingzhongdata")])
     await store.insert_ignore_batch([_p(code="003376", d=date(2026, 12, 7), kind="nav", source="quote")])
+    await store.upsert_batch([_p(code="159915", d=date(2026, 12, 1))])
+    await store.upsert_batch([_p(code="159915", d=date(2026, 12, 3), kind="nav", source="pingzhongdata")])
 
-    latest = await store.latest_authoritative_dates(["510300", "000218", "003376", "999999"])
+    latest = await store.latest_authoritative_dates(["510300", "000218", "003376", "159915", "999999"])
 
-    assert latest == {"510300": date(2026, 12, 3), "000218": date(2026, 12, 4)}
+    assert latest == {
+        "510300": {"kline": date(2026, 12, 3)},
+        "000218": {"pingzhongdata": date(2026, 12, 4)},
+        "159915": {"kline": date(2026, 12, 1), "pingzhongdata": date(2026, 12, 3)},
+    }
     assert await store.latest_authoritative_dates([]) == {}
