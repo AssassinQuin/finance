@@ -1,10 +1,11 @@
 """Unit tests for watchlist commands."""
 
+from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from fcli.cli import _add, _query, _rm
+from fcli.cli import _add, _query, _rm, _signal, _SyncReport
 from tests.unit.conftest import make_sample_asset, make_sample_quote
 
 
@@ -17,6 +18,10 @@ def mock_container():
     mock.premium_service = AsyncMock()
     mock.history_service = AsyncMock()
     mock.file_cache = MagicMock()
+    # 同步门控 stub：命令级单测不联网（门控自身由 test_sync_gate.py 用真 SQLite 覆盖）
+    mock.sync = AsyncMock(
+        return_value=_SyncReport(synced=[], failed=[], earliest_synced_at=datetime(2026, 12, 4, 1, 0))
+    )
     with patch.multiple(
         "fcli.cli",
         watchlist_service=mock.watchlist_service,
@@ -24,6 +29,7 @@ def mock_container():
         premium_service=mock.premium_service,
         history_service=mock.history_service,
         file_cache=mock.file_cache,
+        _sync_if_stale=mock.sync,
     ):
         yield mock
 
@@ -45,6 +51,7 @@ class TestQuery:
         await _query()
         mock_container.watchlist_service.list_assets.assert_called_once()
         mock_container.quote_service.fetch_all.assert_called_once_with([asset1, asset2])
+        mock_container.sync.assert_awaited_once_with([asset1, asset2], force=False)
         mock_presenter.print_compact_signal_table.assert_called_once()
 
     async def test_query_empty_watchlist(self, mock_container, mock_presenter):
@@ -54,6 +61,23 @@ class TestQuery:
         mock_presenter.print_warning.assert_called_once()
         assert "自选股列表为空" in mock_presenter.print_warning.call_args[0][0]
         mock_presenter.print_compact_signal_table.assert_not_called()
+
+
+class TestSignal:
+    async def test_signal_uses_sync_gate_and_prints_summary(self, mock_container, mock_presenter):
+        """signal 与 fin 共用同步门控，并把汇总行打在最后。"""
+        asset = make_sample_asset("600519")
+        mock_container.watchlist_service.list_assets.return_value = [asset]
+        mock_container.quote_service.fetch_all.return_value = [make_sample_quote("600519")]
+        mock_container.sync.return_value = _SyncReport(earliest_synced_at=datetime(2026, 12, 4, 1, 12))
+
+        await _signal()
+
+        mock_container.sync.assert_awaited_once_with([asset], force=False)
+        mock_presenter.print_signal_table.assert_called_once()
+        assert mock_presenter.print_info.call_args_list[-1][0][0] == (
+            "读本地库 · 上次同步 12-04 09:12（12 小时内不重拉；fin --refresh 强制更新）"
+        )
 
 
 class TestAdd:
@@ -138,8 +162,8 @@ class TestAddBackfillIntegration:
 
 
 class TestAutoRefresh:
-    async def test_auto_refresh_updates_premium_and_backfill_five_years(self, monkeypatch, mock_presenter):
-        """fin 一条命令：5 年价格回填 + watchlist ETF 溢价更新，全幂等 upsert。"""
+    async def test_auto_refresh_incremental_by_default_full_on_demand(self, monkeypatch, mock_presenter):
+        """fin 到期同步：两类都按代码增量，起点兜底仍是 5 年前；full=True 才全量重拉。"""
         from datetime import date
 
         from fcli import cli
@@ -151,23 +175,26 @@ class TestAutoRefresh:
         ]
         calls = {}
 
-        async def _upd(codes, start_date=None):
-            calls["premium"] = (codes, start_date)
+        async def _upd(codes, start_date=None, *, incremental=False):
+            calls["premium"] = (codes, start_date, incremental)
             return []
 
-        async def _bf(assets_, since=None):
-            calls["backfill"] = (sorted(a.code for a in assets_), since)
+        async def _bf(assets_, since=None, *, incremental=False):
+            calls["backfill"] = (sorted(a.code for a in assets_), since, incremental)
             return {}
 
         monkeypatch.setattr(cli.premium_service, "update_history", _upd)
         monkeypatch.setattr(cli.history_service, "backfill", _bf)
+        five_years = date.today().replace(year=date.today().year - 5)
 
         await cli._auto_refresh(assets)
 
-        assert calls["premium"][0] == ["159659"]  # 只场内 ETF
-        assert calls["backfill"][0] == ["003376", "159659"]  # 全部资产 5 年
-        five_years = date.today().replace(year=date.today().year - 5)
-        assert calls["backfill"][1] == five_years
+        assert calls["premium"] == (["159659"], five_years, True)  # 只场内 ETF
+        assert calls["backfill"] == (["003376", "159659"], five_years, True)  # 全部资产
+
+        await cli._auto_refresh(assets, full=True)
+
+        assert calls["premium"][2] is False and calls["backfill"][2] is False
 
     async def test_auto_refresh_failure_does_not_raise(self, monkeypatch, mock_presenter):
         from fcli import cli

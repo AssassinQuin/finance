@@ -40,16 +40,21 @@ class ETFPremiumService:
         self.last_save_succeeded = False
 
     async def update_history(
-        self, codes: list[str] | None = None, start_date: date | None = None
+        self, codes: list[str] | None = None, start_date: date | None = None, *, incremental: bool = False
     ) -> list[ETFPremiumHistory]:
-        """Fetch histories and upsert them into SQLite."""
+        """Fetch histories and upsert them into SQLite.
+
+        incremental=True 时每只从溢价表里自己的最新记录那天（含）起拉，库里没有的从 begin_date 起。
+        """
         selected_codes = codes if codes is not None else self._default_codes
         if not selected_codes:
             logger.warning("premium update_history: no codes given (pass codes or watchlist default_codes())")
             return []
         self.last_save_succeeded = False
         begin_date = start_date or now_for_market(Market.CN).date().replace(month=1, day=1)
-        records = await gather_premium_history(self._scraper, selected_codes, begin_date)
+        latest = await self.get_latest(selected_codes) if incremental else []
+        start_by_code = {r.etf_code: r.trade_date for r in latest}
+        records = await gather_premium_history(self._scraper, selected_codes, begin_date, start_by_code=start_by_code)
         if not records:
             logger.warning(f"No ETF premium records fetched: {selected_codes}")
             return []
@@ -175,7 +180,10 @@ class ETFPremiumStore:
 
 
 async def gather_premium_history(
-    scraper: ETFPremiumScraper, codes: list[str], start_date: date | None
+    scraper: ETFPremiumScraper,
+    codes: list[str],
+    start_date: date | None,
+    start_by_code: dict[str, date] | None = None,
 ) -> list[ETFPremiumHistory]:
     """Fetch ETF histories sequentially to avoid source rate limits.
 
@@ -186,7 +194,7 @@ async def gather_premium_history(
     failed: list[str] = []
     for code in codes:
         try:
-            records.extend(await scraper.fetch_history(code, start_date=start_date))
+            records.extend(await scraper.fetch_history(code, start_date=(start_by_code or {}).get(code, start_date)))
         except Exception as exc:
             logger.error(f"premium history failed for {code}: {exc}")
             failed.append(code)

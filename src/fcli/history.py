@@ -27,6 +27,22 @@ _UPSERT_SQL = """
 logger = get_logger(__name__)
 
 
+def _incremental_starts(
+    latest_by_source: dict[str, date] | None, since: date | None
+) -> tuple[date | None, date | None]:
+    """增量回填的每只代码起点 → (K 线路径, 净值路径)。
+
+    净值路径（含 K 线失败后的净值回退）：本地库有权威行就从最新一条那天（含）起，没有则 since。
+    K 线路径：行里只有 K 线来源才增量；混了净值来源（被净值回退写过）或没有行 → since（全量），
+    让 K 线把净值写过的收盘价盖回去——不然增量只补最新几天，那些行一直是错的。
+    """
+    if not latest_by_source:
+        return since, since
+    nav_start = max(latest_by_source.values())
+    kline_start = latest_by_source.get("kline") if set(latest_by_source) == {"kline"} else since
+    return kline_start, nav_start
+
+
 class AssetHistoryService:
     """自选资产历史序列记录器."""
 
@@ -65,21 +81,28 @@ class AssetHistoryService:
             return 0
         return await self._store.insert_ignore_batch(points)
 
-    async def backfill(self, assets: list[Asset], since: date | None = None) -> dict[str, int]:
-        """全量回填：返回 {code: 落库行数}，失败为 -1（R12 显性化，单只失败不阻塞）。"""
+    async def backfill(
+        self, assets: list[Asset], since: date | None = None, *, incremental: bool = False
+    ) -> dict[str, int]:
+        """回填：返回 {code: 落库行数}，失败为 -1（R12 显性化，单只失败不阻塞）。
+
+        incremental=True 时每只只补本地库之后的数据，起点规则见 _incremental_starts。
+        """
+        latest = await self._store.latest_authoritative_dates([a.code for a in assets]) if incremental else {}
         result: dict[str, int] = {}
         for asset in assets:
+            kline_start, nav_start = _incremental_starts(latest.get(asset.code), since)
             try:
                 if asset.type == AssetType.FUND and not code_mapper.is_likely_listed(asset.code):
-                    result[asset.code] = await self._backfill_nav(asset, since)
+                    result[asset.code] = await self._backfill_nav(asset, nav_start)
                 else:
-                    result[asset.code] = await self._backfill_kline(asset, since)
+                    result[asset.code] = await self._backfill_kline(asset, kline_start)
             except Exception as e:
                 # 163806 类边界：场内段代码实为场外基金 → K 线无数据，回退净值源
                 if asset.type == AssetType.FUND:
                     logger.warning(f"kline backfill failed for {asset.code} ({e}); retry via nav history")
                     try:
-                        result[asset.code] = await self._backfill_nav(asset, since)
+                        result[asset.code] = await self._backfill_nav(asset, nav_start)
                         continue
                     except Exception as e2:
                         e = e2
@@ -183,6 +206,28 @@ class AssetPriceHistoryStore:
             """,
             *codes,
         )
+
+    async def latest_authoritative_dates(self, codes: list[str]) -> dict[str, dict[str, date]]:
+        """每只代码各权威来源（K 线/净值源）最新一条数据的日期：{code: {source: 日期}}。
+
+        行情快照行（source='quote'）不算；没有权威数据的代码不在返回里（调用方退回全量起点）。
+        """
+        if not codes:
+            return {}
+        placeholders = ", ".join("?" for _ in codes)
+        rows = await db.fetch_all(
+            f"""
+            SELECT code, source, MAX(trade_date) AS last_date
+            FROM asset_price_history
+            WHERE code IN ({placeholders}) AND source != 'quote'
+            GROUP BY code, source
+            """,
+            *codes,
+        )
+        latest: dict[str, dict[str, date]] = {}
+        for r in rows:
+            latest.setdefault(r["code"], {})[r["source"]] = date.fromisoformat(str(r["last_date"]))
+        return latest
 
 
 # ── 模块级单例 ──

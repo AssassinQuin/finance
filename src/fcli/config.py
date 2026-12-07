@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     index_trading_ttl: int = Field(default=30)
     index_non_trading_ttl: int = Field(default=300)
     default_ttl: int = Field(default=3600)
+    sync_ttl: int = Field(default=43200)  # 低频数据自动同步最小间隔（秒），默认 12h
 
     # ── 行情源 ────────────────────────────────────────────────
     quote_priority: list[str] = Field(
