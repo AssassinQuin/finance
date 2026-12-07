@@ -71,13 +71,16 @@
 
 ### 3.4 验收
 
-- `ruff check --fix && ruff format`、`mypy`、全量测试通过。
-- `git merge-tree --write-tree` 预演与 `worktree-fin-local-cache` 合并，无冲突。
+- 全量测试通过（基线 109 条全过，新增 4 条）。
+- ruff、mypy 不新增问题。基线（9494cf3）本来不干净：ruff 7 条告警（`cli.py` I001、`premium.py` F401、`render.py` I001 + F841×4），`cli.py` 和 `premium.py` 未格式化，mypy 59 条错误。这次不修它们，原因见 3.5。
+- `git merge-tree --write-tree` 预演与 `worktree-fin-local-cache` 合并，无冲突；`_build_signal_rows` 与分支逐字一致。
 - `fin` 实际输出与确认过的样例一致。
 
 ### 3.5 落地
 
 在新分支上实现，完成后 fast-forward 并入 main；不 push。
+
+基线上已有的 ruff/mypy 问题这次不顺手修：对 `cli.py` 整体跑 `ruff format` 会把 `_query` 里的 `print_info(...)` 三行并成一行，而分支把同样三行改成了别的调用，合并会冲突。分支已经带着 `cli.py` 的格式化和 import 排序，合并后那些问题自然消失。
 
 ### 3.6 已知尾巴
 
@@ -87,6 +90,7 @@
 
 - 平盘按原值判断（`change_pct == 0` 才算平盘），不做四舍五入后再判断：与 `print_quote_table` 的既有规矩一致；现有行情源里只有东财实时价带超过两位小数的涨跌，ETF 价格量级下最小非零变动也不低于 0.01%。
 - `None`（无行情）的单元格不着色，保持原样 `-`。
+- 基线上已有的 ruff/mypy 问题不修（见 3.5）。合并分支后仍然留着的是：`render.py` 的 I001 + F841×4（都在没人调用的 `print_quote_table` 里）、`premium.py` 的 F401 和未格式化。要不要单独清一次，由用户定。
 
 ## 5. 留给实现者
 
