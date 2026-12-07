@@ -64,7 +64,7 @@ src/fcli/
 
 ### 存储
 - SQLite `~/.fcli/fcli.db`（WAL），5 张表：`etf_premium_history`、`asset_price_history`、`treasury_yield_history`、`index_valuation_history`、`sync_state`（日期 ISO TEXT）
-- **低频数据同步门控**（`fcli` / `fcli signal` 共用）：`sync_state(key, synced_at, scope)` 记溢价+净值历史 / 国债 / 估值三类上次整类成功的时间；`FCLI_SYNC_TTL`（默认 12h）内直接读本地库，失败不盖章、写进汇总行、下次重试；溢价与价格/净值历史**按代码增量**（起点 = 本地库该代码最新一条权威数据的日期，含当日；行情快照行不算），`fcli --refresh` 才全量重拉 5 年
+- **低频数据同步门控**（`fcli` / `fcli signal` 共用）：`sync_state(key, synced_at, scope)` 记溢价+净值历史 / 国债 / 估值三类上次整类成功的时间；`FCLI_SYNC_TTL`（默认 12h）内直接读本地库，失败不盖章、写进汇总行、下次重试；溢价与价格/净值历史**按代码增量**（起点 = 本地库该代码最新一条权威数据的日期，含当日；行情快照行不算），`fcli --refresh` 全部全量重拉 5 年；价格历史里混了净值行的代码（K 线失败时被净值回退写过）每次同步都全量重拉 K 线，把收盘价盖回去
 - **db.session() 必须包住 DB 访问**：aiosqlite 连接线程非 daemon，不 close 阻塞进程退出
 - 旧 PG（asyncpg）已弃用；同库其他项目（novels 等）的表未动
 
