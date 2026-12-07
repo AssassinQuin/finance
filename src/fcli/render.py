@@ -233,12 +233,17 @@ class QuotePresenter(BasePresenter):
                 "基础定投，不加速": "dim",
                 "数据不足": "dim",
             }.get(advice, "white")
+            change = r.get("change", "-")
+            change_pct = r.get("change_pct")
+            if change_pct is not None:
+                change_style = "bold red" if change_pct > 0 else "bold green" if change_pct < 0 else "white"
+                change = f"[{change_style}]{change}[/{change_style}]"
             table.add_row(
                 str(i),
                 r.get("code", ""),
                 SHORT_NAMES.get(r.get("code", ""), r.get("name", "")),
                 r.get("price", "-"),
-                r.get("change", "-"),
+                change,
                 r.get("reason", "-"),
                 f"[{advice_style}]{advice}[/{advice_style}]",
             )
