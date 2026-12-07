@@ -67,6 +67,7 @@ async def test_etf_premium_scraper_aligns_price_and_nav_by_trade_date():
 class FakePremiumStore:
     def __init__(self) -> None:
         self.records: list[ETFPremiumHistory] = []
+        self.latest: list[ETFPremiumHistory] = []
         self.schema_ensured = False
 
     async def ensure_schema(self) -> None:
@@ -76,13 +77,18 @@ class FakePremiumStore:
         self.records = records
         return True
 
+    async def get_latest(self, codes: list[str]) -> list[ETFPremiumHistory]:
+        return self.latest
+
 
 class FakePremiumScraper:
     def __init__(self) -> None:
         self.called = False
+        self.starts: dict[str, date | None] = {}
 
     async def fetch_history(self, code: str, start_date: date | None, asset=None) -> list[ETFPremiumHistory]:
         self.called = True
+        self.starts[code] = start_date
         return [
             ETFPremiumHistory(
                 etf_code=code,
@@ -231,3 +237,24 @@ class TestDefaultCodes:
 
         monkeypatch.setattr(prem, "watchlist_service", _FakeWL())
         assert await prem.default_codes() == []
+
+
+async def test_update_history_incremental_starts_each_code_from_its_latest_record(monkeypatch):
+    """增量：每只从溢价表里自己的最新记录那天（含）起拉；库里没有的代码退回 start_date；默认不增量。"""
+    latest = date(2026, 12, 3)
+    start = date(2021, 12, 7)
+    store = FakePremiumStore()
+    store.latest = [
+        ETFPremiumHistory(
+            etf_code="159612", etf_name="标普", trade_date=latest, close_price=2.0, nav=1.9, premium_rate=5.0
+        )
+    ]
+    scraper = FakePremiumScraper()
+    service = ETFPremiumService(store=store, scraper=scraper, default_codes=["159612", "159659"])
+    monkeypatch.setattr(service, "_build_asset", lambda code: object())
+
+    await service.update_history(start_date=start, incremental=True)
+    assert scraper.starts == {"159612": latest, "159659": start}
+
+    await service.update_history(start_date=start)
+    assert scraper.starts == {"159612": start, "159659": start}
