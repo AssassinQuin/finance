@@ -162,8 +162,8 @@ class TestAddBackfillIntegration:
 
 
 class TestAutoRefresh:
-    async def test_auto_refresh_updates_premium_and_backfill_five_years(self, monkeypatch, mock_presenter):
-        """fin 一条命令：5 年价格回填 + watchlist ETF 溢价更新，全幂等 upsert。"""
+    async def test_auto_refresh_incremental_by_default_full_on_demand(self, monkeypatch, mock_presenter):
+        """fin 到期同步：两类都按代码增量，起点兜底仍是 5 年前；full=True 才全量重拉。"""
         from datetime import date
 
         from fcli import cli
@@ -175,23 +175,26 @@ class TestAutoRefresh:
         ]
         calls = {}
 
-        async def _upd(codes, start_date=None):
-            calls["premium"] = (codes, start_date)
+        async def _upd(codes, start_date=None, *, incremental=False):
+            calls["premium"] = (codes, start_date, incremental)
             return []
 
-        async def _bf(assets_, since=None):
-            calls["backfill"] = (sorted(a.code for a in assets_), since)
+        async def _bf(assets_, since=None, *, incremental=False):
+            calls["backfill"] = (sorted(a.code for a in assets_), since, incremental)
             return {}
 
         monkeypatch.setattr(cli.premium_service, "update_history", _upd)
         monkeypatch.setattr(cli.history_service, "backfill", _bf)
+        five_years = date.today().replace(year=date.today().year - 5)
 
         await cli._auto_refresh(assets)
 
-        assert calls["premium"][0] == ["159659"]  # 只场内 ETF
-        assert calls["backfill"][0] == ["003376", "159659"]  # 全部资产 5 年
-        five_years = date.today().replace(year=date.today().year - 5)
-        assert calls["backfill"][1] == five_years
+        assert calls["premium"] == (["159659"], five_years, True)  # 只场内 ETF
+        assert calls["backfill"] == (["003376", "159659"], five_years, True)  # 全部资产
+
+        await cli._auto_refresh(assets, full=True)
+
+        assert calls["premium"][2] is False and calls["backfill"][2] is False
 
     async def test_auto_refresh_failure_does_not_raise(self, monkeypatch, mock_presenter):
         from fcli import cli

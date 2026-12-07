@@ -200,8 +200,8 @@ async def test_sync_gate_matrix_and_isolation(tmp_path: Path, monkeypatch):
 
     calls: list[str] = []
 
-    async def _ok_refresh(assets):
-        calls.append("history")
+    async def _ok_refresh(assets, *, full=False):
+        calls.append("history:full" if full else "history")
         return []
 
     async def _ok_rates():
@@ -252,7 +252,7 @@ async def test_sync_gate_matrix_and_isolation(tmp_path: Path, monkeypatch):
         # 5) Force refresh -> runs all 3 even within TTL
         calls.clear()
         r_force = await cli._sync_if_stale([a1, a2, a3], force=True)
-        assert calls == ["history", "treasury", "valuation"]
+        assert calls == ["history:full", "treasury", "valuation"]
         assert r_force.failed == [] and len(r_force.synced) == 3
 
         # 6) Expired -> runs all 3; valuation fails -> other 2 stamped, valuation unstamped and retried

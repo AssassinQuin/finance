@@ -40,7 +40,9 @@ app = typer.Typer(
 @app.callback(invoke_without_command=True)
 def _default(
     ctx: typer.Context,
-    refresh: Annotated[bool, typer.Option("--refresh", help="强制刷新国债、估值、ETF 溢价与历史净值")] = False,
+    refresh: Annotated[
+        bool, typer.Option("--refresh", help="强制刷新国债、估值、ETF 溢价与历史净值（历史全量重拉 5 年）")
+    ] = False,
 ) -> None:
     """默认行为：查询自选行情"""
     if ctx.invoked_subcommand is not None:
@@ -146,9 +148,12 @@ async def _mark_synced(key: str, *, scope: str = "") -> datetime:
     return ts
 
 
-async def _sync_history(assets: list[Asset]) -> int:
-    """溢价 + 价格/净值历史同步；有任何失败即抛，由门控统一记为失败。"""
-    failures = await _auto_refresh(assets)
+async def _sync_history(assets: list[Asset], *, full: bool = False) -> int:
+    """溢价 + 价格/净值历史同步；有任何失败即抛，由门控统一记为失败。
+
+    full=True 全量重拉 5 年，否则按代码增量。
+    """
+    failures = await _auto_refresh(assets, full=full)
     if failures:
         raise RuntimeError("、".join(failures))
     return len(assets)
@@ -178,7 +183,12 @@ async def _sync_if_stale(assets: list[Asset], *, force: bool = False) -> _SyncRe
         done[key] = ok_text.format(n=n)
 
     if _sync_due(state, _SYNC_HISTORY, now, force=force, codes=codes):
-        await run(_SYNC_HISTORY, _sync_history(assets), _SYNC_LABELS[_SYNC_HISTORY], scope=",".join(sorted(codes)))
+        await run(
+            _SYNC_HISTORY,
+            _sync_history(assets, full=force),
+            _SYNC_LABELS[_SYNC_HISTORY],
+            scope=",".join(sorted(codes)),
+        )
     if _sync_due(state, _SYNC_TREASURY, now, force=force):
         await run(_SYNC_TREASURY, _auto_rates(), "国债 {n} 条")
     if _sync_due(state, _SYNC_VALUATION, now, force=force):
@@ -290,9 +300,11 @@ async def _auto_valuations() -> int:
     )
 
 
-async def _auto_refresh(assets: list[Asset]) -> list[str]:
-    """fin 一条命令的历史自愈：watchlist ETF 溢价 5 年更新 + 全资产 5 年价格回填。
+async def _auto_refresh(assets: list[Asset], *, full: bool = False) -> list[str]:
+    """fin 一条命令的历史自愈：watchlist ETF 溢价 + 全资产价格/净值历史。
 
+    默认按代码增量（从本地库该代码最新一条权威数据那天起补，库里没有的回填 5 年）；
+    full=True 全量重拉 5 年（fin --refresh 的修复路径）。
     全部 upsert 幂等（重复跑只补新日期）。返回失败说明（空 = 全部成功）；
     单步失败不抛（R12：由同步门控写进汇总行，行情照常展示）。
     """
@@ -301,7 +313,7 @@ async def _auto_refresh(assets: list[Asset]) -> list[str]:
     failures: list[str] = []
     if etf_codes:
         try:
-            records = await premium_service.update_history(etf_codes, start_date=five_years_ago)
+            records = await premium_service.update_history(etf_codes, start_date=five_years_ago, incremental=not full)
             fetched = {r.etf_code for r in records}
             missing = [c for c in etf_codes if c not in fetched]
             if missing:
@@ -311,7 +323,7 @@ async def _auto_refresh(assets: list[Asset]) -> list[str]:
         except Exception as e:
             failures.append(f"溢价({e})")
     try:
-        backfilled = await history_service.backfill(assets, since=five_years_ago)
+        backfilled = await history_service.backfill(assets, since=five_years_ago, incremental=not full)
         failed_codes = [c for c, n in backfilled.items() if n == -1]
         if failed_codes:
             failures.append(f"回填失败({','.join(failed_codes)})")

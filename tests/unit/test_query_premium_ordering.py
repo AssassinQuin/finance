@@ -38,7 +38,7 @@ def _patch(monkeypatch, calls: list[str], tmp_path) -> None:
 
     prem = MagicMock()
 
-    async def _update_history(codes, start_date=None):
+    async def _update_history(codes, start_date=None, *, incremental=False):
         calls.append("refresh")
         return []
 

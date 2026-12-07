@@ -12,7 +12,7 @@ pip install -e .        # 或 uv pip install -e .
 
 ```bash
 fcli                              # 关注列表行情（价格/涨跌/振幅/累计收益/溢价，多源路由）
-fcli --refresh                    # 强制刷新低频数据（国债/估值/ETF 溢价与历史）
+fcli --refresh                    # 强制刷新低频数据（历史平时按代码增量；本命令全量重拉 5 年）
 fcli watchlist add 513100 159612  # 添加自选（纯代码；自动回填历史价格/净值）
 fcli watchlist rm 513100          # 删除
 fcli watchlist ls                 # 列表
