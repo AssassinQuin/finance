@@ -103,23 +103,35 @@ class TestBackfill:
         assert [c.args[2] for c in svc._kline_scraper.fetch_daily_close.call_args_list] == [latest, since]
 
     async def test_backfill_incremental_nav_fallback_keeps_small_window(self):
-        """K 线失败后的净值回退：有权威行就从最新那天起，增量模式下不会用净值盖掉整段收盘价。"""
+        """K 线失败后的净值回退：有权威行就从最新那天起，增量模式下不会用净值盖掉整段收盘价。
+
+        行里混了两种来源的代码，回退起点取各来源里最新的那天（窗口最小）。
+        """
         svc = _make_service()
         latest = date(2026, 12, 4)
         since = date(2021, 12, 7)
         svc._store.latest_authoritative_dates = AsyncMock(
-            return_value={"159612": {"kline": latest}, "163806": {"pingzhongdata": latest}}
+            return_value={
+                "159612": {"kline": latest},
+                "163806": {"pingzhongdata": latest},
+                "159915": {"kline": date(2026, 11, 30), "pingzhongdata": latest},
+                "159659": {"kline": latest, "pingzhongdata": date(2026, 11, 30)},
+            }
         )
         svc._kline_scraper.fetch_daily_close = AsyncMock(side_effect=RuntimeError("no kline"))
 
-        result = await svc.backfill([_asset("159612"), _asset("163806")], since=since, incremental=True)
+        result = await svc.backfill(
+            [_asset("159612"), _asset("163806"), _asset("159915"), _asset("159659")], since=since, incremental=True
+        )
 
-        assert result == {"159612": 0, "163806": 0}
-        assert [c.args[2] for c in svc._kline_scraper.fetch_daily_close.call_args_list] == [latest, since]
-        assert [c.kwargs["start_date"] for c in svc._fund_nav_source.fetch_nav_history.call_args_list] == [
+        assert result == {"159612": 0, "163806": 0, "159915": 0, "159659": 0}
+        assert [c.args[2] for c in svc._kline_scraper.fetch_daily_close.call_args_list] == [
             latest,
-            latest,
+            since,
+            since,
+            since,
         ]
+        assert [c.kwargs["start_date"] for c in svc._fund_nav_source.fetch_nav_history.call_args_list] == [latest] * 4
 
 
 class TestSnapshotSemantics:
