@@ -2,8 +2,9 @@
 
 **日期**: 2026-12-07
 **状态**: 执行中（2026-12-07 用户指示"依此执行"；做法由设计者选定，见第 3 节，合并分支前可改）
-**规模**: 小改动（`history.py`、`premium.py` 各加一个开关，`cli.py` 的 `_auto_refresh` 改调用，测试 5 条）
+**规模**: 小改动（`history.py`、`premium.py` 各加一个开关，`cli.py` 的 `_auto_refresh` 改调用，测试 6 条）
 **基线**: 分支 `worktree-fin-local-cache`（9df73c6）
+**修订**: 2026-12-07 实跑后改了价格/净值历史的起点规则（4.1、4.4 第三条），起因见第 5 节
 
 ## 1. 背景与目标
 
@@ -46,8 +47,11 @@
 
 ### 4.1 价格/净值历史（`src/fcli/history.py`）
 
-- `AssetPriceHistoryStore.latest_authoritative_dates(codes: list[str]) -> dict[str, date]`：每只代码的 `MAX(trade_date)`，只算 `source != 'quote'` 的行（K 线、净值源写的）。没有权威数据的代码不在返回的字典里。
-- `AssetHistoryService.backfill(assets, since=None, *, incremental=False)`：`incremental=True` 时，每只的起点取 `latest_authoritative_dates` 里的日期，没有则用 `since`。净值/K 线路由、失败隔离、-1 的约定都不变。
+- `AssetPriceHistoryStore.latest_authoritative_dates(codes: list[str]) -> dict[str, dict[str, date]]`：每只代码各个权威来源最新一条数据的日期，形如 `{code: {source: 日期}}`，只算 `source != 'quote'` 的行（K 线、净值源写的）。没有权威数据的代码不在返回的字典里。
+- `AssetHistoryService.backfill(assets, since=None, *, incremental=False)`：`incremental=True` 时由 `_incremental_starts` 定每只的起点：
+  - 净值路径，以及 K 线失败后的净值回退：本地库有权威行就从最新一条那天（含）起补，没有则用 `since`。
+  - K 线路径：该代码的行全部来自 K 线才从最新一条起补；没有行，或者混了净值来源的行，用 `since` 全量重拉。
+- 净值/K 线路由、失败隔离、-1 的约定都不变。
 
 ### 4.2 溢价历史（`src/fcli/premium.py`）
 
@@ -64,14 +68,16 @@
 
 - **起点含当日。** 到期同步时窗口内可能还没有新交易日。从最新一条（含）起补，至少会重取这一条，不会因为"没取到记录"被门控判成失败。当天盘中的 K 线行是临时价，重取一次才会被收盘价覆盖。
 - **排除行情快照行。** 以 12-07 的快照行为起点，就取不到 12-04 之后公布的净值；隔几天再同步会漏掉中间几天。
+- **K 线路径遇到净值行要全量。** 既有代码在 K 线失败时会回退到净值源，而净值源对场内 ETF 也有数据，于是用净值盖掉了收盘价。改动之前每次同步都是全量，下一次就自动盖回来了；增量只重写最新一行的话，那些行会一直是错的。所以行里混了净值来源就全量重拉，让 K 线盖回去。反过来，增量模式下净值回退只补最新那天起，不会一次盖掉整段收盘价。
 
 ### 4.5 测试（关键功能多维度，不堆用例）
 
-1. store：`latest_authoritative_dates` 忽略 `source='quote'` 的行；只有快照行的代码不算有数据。
-2. `backfill(incremental=True)`：有权威数据的代码从那天起补，没有的从 `since` 起；净值和 K 线两条路径各验一次。
-3. `update_history(incremental=True)`：同上，按溢价表自己的最新日期。
-4. `_auto_refresh`：默认增量；`full=True` 时全量 5 年。
-5. 门控：`force=True` 把 `full=True` 传到历史同步。
+1. store：`latest_authoritative_dates` 按来源返回，忽略 `source='quote'` 的行；只有快照行的代码不算有数据。
+2. `backfill(incremental=True)`：净值和 K 线两条路径各验一次起点；库里没有的代码从 `since` 起；混了净值行的代码走 K 线全量。
+3. `backfill(incremental=True)` 下 K 线失败后的净值回退：只补最新那天起。
+4. `update_history(incremental=True)`：按溢价表自己的最新日期。
+5. `_auto_refresh`：默认增量；`full=True` 时全量 5 年。
+6. 门控：`force=True` 把 `full=True` 传到历史同步。
 
 ### 4.6 验收
 
@@ -81,7 +87,8 @@
 
 ## 5. 发现但不在本次范围
 
-`record_from_quotes` 给日净值行情的快照行盖的日期是"今天"，不是净值自己的日期。盘中或周末跑 `fin` 会留下一条日期错标的行：交易日那条等真实净值公布后被覆盖，周末那条不会。建议单独修。
+- **K 线失败时用净值盖掉场内 ETF 的收盘价（既有行为）。** 2026-12-07 实跑 `--refresh` 时东财和腾讯的 K 线连续失败，`backfill` 回退到净值源，两只 ETF 五年的收盘价被净值覆盖，而且回退算成功、不报失败。本次只保证下一次同步能把行盖回来；净值源多出来的非 K 线交易日（成立前、年末的净值日）不会被清掉，这样的代码每次同步都会全量拉一次 K 线。建议另做：该代码已有 K 线行时，K 线失败直接报失败（R12），不回退。
+- `record_from_quotes` 给日净值行情的快照行盖的日期是"今天"，不是净值自己的日期。盘中或周末跑 `fin` 会留下一条日期错标的行：交易日那条等真实净值公布后被覆盖，周末那条不会。建议单独修。
 
 ## 6. 文档
 
