@@ -65,21 +65,28 @@ class AssetHistoryService:
             return 0
         return await self._store.insert_ignore_batch(points)
 
-    async def backfill(self, assets: list[Asset], since: date | None = None) -> dict[str, int]:
-        """全量回填：返回 {code: 落库行数}，失败为 -1（R12 显性化，单只失败不阻塞）。"""
+    async def backfill(
+        self, assets: list[Asset], since: date | None = None, *, incremental: bool = False
+    ) -> dict[str, int]:
+        """回填：返回 {code: 落库行数}，失败为 -1（R12 显性化，单只失败不阻塞）。
+
+        incremental=True 时每只从本地库最新一条权威数据那天（含）起补，库里没有的从 since 起。
+        """
+        starts = await self._store.latest_authoritative_dates([a.code for a in assets]) if incremental else {}
         result: dict[str, int] = {}
         for asset in assets:
+            start = starts.get(asset.code, since)
             try:
                 if asset.type == AssetType.FUND and not code_mapper.is_likely_listed(asset.code):
-                    result[asset.code] = await self._backfill_nav(asset, since)
+                    result[asset.code] = await self._backfill_nav(asset, start)
                 else:
-                    result[asset.code] = await self._backfill_kline(asset, since)
+                    result[asset.code] = await self._backfill_kline(asset, start)
             except Exception as e:
                 # 163806 类边界：场内段代码实为场外基金 → K 线无数据，回退净值源
                 if asset.type == AssetType.FUND:
                     logger.warning(f"kline backfill failed for {asset.code} ({e}); retry via nav history")
                     try:
-                        result[asset.code] = await self._backfill_nav(asset, since)
+                        result[asset.code] = await self._backfill_nav(asset, start)
                         continue
                     except Exception as e2:
                         e = e2
@@ -183,6 +190,25 @@ class AssetPriceHistoryStore:
             """,
             *codes,
         )
+
+    async def latest_authoritative_dates(self, codes: list[str]) -> dict[str, date]:
+        """每只代码最新一条权威数据（K 线/净值源）的日期；行情快照行（source='quote'）不算。
+
+        增量回填的起点用：没有权威数据的代码不在返回里（调用方退回全量起点）。
+        """
+        if not codes:
+            return {}
+        placeholders = ", ".join("?" for _ in codes)
+        rows = await db.fetch_all(
+            f"""
+            SELECT code, MAX(trade_date) AS last_date
+            FROM asset_price_history
+            WHERE code IN ({placeholders}) AND source != 'quote'
+            GROUP BY code
+            """,
+            *codes,
+        )
+        return {r["code"]: date.fromisoformat(str(r["last_date"])) for r in rows}
 
 
 # ── 模块级单例 ──

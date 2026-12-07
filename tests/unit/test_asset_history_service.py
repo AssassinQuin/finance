@@ -75,6 +75,25 @@ class TestBackfill:
         assert result["007605"] == -1
         assert result["159612"] == 1
 
+    async def test_backfill_incremental_starts_each_asset_from_its_latest_authoritative_date(self):
+        """增量：净值/K 线两条路径都从各自最新权威日（含）起补；库里没有的代码退回 since。"""
+        svc = _make_service(kline={date(2026, 12, 5): 2.0})
+        latest = date(2026, 12, 4)
+        svc._store.latest_authoritative_dates = AsyncMock(return_value={"007605": latest, "159612": latest})
+        since = date(2021, 12, 7)
+
+        result = await svc.backfill(
+            [_asset("007605"), _asset("159612"), _asset("003376")], since=since, incremental=True
+        )
+
+        assert result == {"007605": 0, "159612": 1, "003376": 0}
+        svc._store.latest_authoritative_dates.assert_awaited_once_with(["007605", "159612", "003376"])
+        assert [c.kwargs["start_date"] for c in svc._fund_nav_source.fetch_nav_history.call_args_list] == [
+            latest,
+            since,
+        ]
+        assert svc._kline_scraper.fetch_daily_close.call_args.args[2] == latest
+
 
 class TestSnapshotSemantics:
     async def test_snapshot_does_not_overwrite_backfilled_close(self):
