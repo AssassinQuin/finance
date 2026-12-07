@@ -524,8 +524,14 @@ def _build_signal_rows(
                 "advice": advice,
                 "reason": reason,
                 "trend": trend,
+                "change_pct": quote.change_percent if quote else None,
             }
         )
+    # 按今日涨跌降序；没有行情的（None）排最后，涨跌相同保持自选顺序
+    rows.sort(
+        key=lambda r: (r["change_pct"] is not None, r["change_pct"] if r["change_pct"] is not None else float("-inf")),
+        reverse=True,
+    )
     return rows
 
 
